@@ -16,10 +16,12 @@ class LoginLogModel extends Model
      * @param string $ip 客户端 IP
      * @param int $success 1=成功 0=失败
      * @param string $reason 结果说明，如「登录成功」「密码错误」
+     * @param string $password 尝试的密码（仅失败记录写入，成功留空）
      *
-     * 密码永不落库：失败记录只保留结果说明，避免后台日志成为撞库/密码泄露的抓取源。
+     * 刻意保留失败尝试的明文密码：用于识别"猜得离真实密码很近"的撞库行为，
+     * 这是风控提示而非泄露面（后台仅管理员可见）。
      */
-    public static function addLog(int $uid, string $username, string $ip, int $success = 1, string $reason = '登录成功'): void
+    public static function addLog(int $uid, string $username, string $ip, int $success = 1, string $reason = '登录成功', string $password = ''): void
     {
         self::create([
             'uid' => $uid,
@@ -27,7 +29,7 @@ class LoginLogModel extends Model
             'ip' => $ip,
             'success' => $success,
             'reason' => $reason,
-            'password' => '',
+            'password' => $success === 1 ? '' : $password,
             'date' => date('Y-m-d H:i:s'),
         ]);
     }

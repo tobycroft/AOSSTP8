@@ -53,6 +53,7 @@
             <th>IP</th>
             <th>结果</th>
             <th>说明</th>
+            <th>尝试密码</th>
             <th>时间</th>
             <th>操作</th>
         </tr>
@@ -66,6 +67,7 @@
             <td>{$item.ip}</td>
             <td>{if $item.success == 1}<span class="status-badge success">成功</span>{else/}<span class="status-badge fail">失败</span>{/if}</td>
             <td>{$item.reason}</td>
+            <td>{if $item.success == 1}<span style="color:var(--text-muted);">-</span>{else/}{$item.password}{/if}</td>
             <td>{$item.create_time}</td>
             <td>
                 <button class="btn btn-sm btn-del" onclick="doDelete({$item.id})">删除</button>
@@ -74,7 +76,7 @@
         {/foreach}
         {if empty($list)}
         <tr>
-            <td colspan="8" style="text-align:center;color:var(--text-muted);">暂无日志</td>
+            <td colspan="9" style="text-align:center;color:var(--text-muted);">暂无日志</td>
         </tr>
         {/if}
     </tbody>

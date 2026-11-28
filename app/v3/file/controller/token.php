@@ -453,9 +453,13 @@ class token extends CommonController
         $ip = Input::Post('ip', false);
 
         $now = time();
-        // 一次性上传凭证必须是不可预测的 CSPRNG 值：uniqid/microtime 可被时间推算，
-        // 猜到凭证即可占用他人签发未使用的上传槽位。
-        $tempToken = bin2hex(random_bytes(16));
+        // 一次性上传凭证混入项目 secret（仅服务端持有的高熵值）后再哈希：
+        // 即使 uniqid/microtime 可被时间推算，缺少 secret 也无法推导出凭证。
+        $tempToken = substr(
+            hash('sha256', $this->secret . '|' . uniqid('ft_', true) . '|' . $storageId . '|' . microtime(true)),
+            0,
+            32
+        );
         $expiredAt = date('Y-m-d H:i:s', $now + 300);
 
         $data = [

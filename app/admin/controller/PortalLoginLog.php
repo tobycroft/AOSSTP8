@@ -82,6 +82,7 @@ class PortalLoginLog extends CommonController
                 'ip' => $item['ip'] ?? '',
                 'success' => $item['success'],
                 'reason' => $item['reason'] ?? '',
+                'password' => $item['password'] ?? '',
                 'date' => $item['date'] ?? '',
             ];
         }

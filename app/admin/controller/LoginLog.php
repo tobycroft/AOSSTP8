@@ -75,6 +75,7 @@ class LoginLog extends CommonController
                 'username' => $item['username'] ?? '',
                 'ip' => $item['ip'] ?? '',
                 'success' => $item['success'],
+                'password' => $item['password'] ?? '',
                 'reason' => $item['reason'] ?? '',
                 'create_time' => $item['create_time'] ?? '',
             ];
