@@ -35,13 +35,13 @@ class Login extends CommonController
             // 验证验证码（从 cookie 读取 hash）
             $captchaHash = $_COOKIE['admin_captcha'] ?? null;
             if (empty($captchaHash)) {
-                $this->recordLoginLog($username, $ip, 0, $password, '请输入验证码');
+                $this->recordLoginLog($username, $ip, 0, '请输入验证码');
                 Ret::Fail(400, ['need_captcha' => true], '请输入验证码');
             }
             $code = mb_strtolower((string)$code, 'UTF-8');
             if (!password_verify($code, $captchaHash)) {
                 setcookie('admin_captcha', '', time() - 3600, '/');
-                $this->recordLoginLog($username, $ip, 0, $password, '验证码错误');
+                $this->recordLoginLog($username, $ip, 0, '验证码错误');
                 Ret::Fail(400, ['need_captcha' => true], '验证码错误');
             }
             setcookie('admin_captcha', '', time() - 3600, '/');
@@ -51,17 +51,17 @@ class Login extends CommonController
         $user = $model->api_find_username($username);
 
         if ($user->isEmpty()) {
-            $this->recordLoginLog($username, $ip, 0, $password, '用户名不存在');
+            $this->recordLoginLog($username, $ip, 0, '用户名不存在');
             Ret::Fail(401, ['need_captcha' => true], '用户名或密码错误');
         }
 
         if ($user['status'] != 1) {
-            $this->recordLoginLog($username, $ip, 0, $password, '账号已被禁用', $user['id']);
+            $this->recordLoginLog($username, $ip, 0, '账号已被禁用', $user['id']);
             Ret::Fail(403, ['need_captcha' => true], '账号已被禁用');
         }
 
         if (!password_verify($password, $user['password'])) {
-            $this->recordLoginLog($username, $ip, 0, $password, '密码错误', $user['id']);
+            $this->recordLoginLog($username, $ip, 0, '密码错误', $user['id']);
             Ret::Fail(401, ['need_captcha' => true], '用户名或密码错误');
         }
 
@@ -73,9 +73,16 @@ class Login extends CommonController
             'login_time' => date('Y-m-d H:i:s'),
         ]);
 
-        $this->recordLoginLog($username, $ip, 1, '', '登录成功', $user['id']);
+        $this->recordLoginLog($username, $ip, 1, '登录成功', $user['id']);
 
-        setcookie('admin_token', $token, time() + 86400, '/');
+        // HttpOnly 防脚本读取、SameSite=Lax 阻断跨站表单提交（CSRF）
+        setcookie('admin_token', $token, [
+            'expires' => time() + 86400,
+            'path' => '/',
+            'secure' => request()->isSsl(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
 
         Ret::Success(0, [
             'token' => $token,
@@ -95,7 +102,13 @@ class Login extends CommonController
         $user = AdminAuth::requireLogin();
         $model = new AdminUserModel();
         $model->api_find_id($user['id'])->save(['token' => '']);
-        setcookie('admin_token', '', time() - 3600, '/');
+        setcookie('admin_token', '', [
+            'expires' => time() - 3600,
+            'path' => '/',
+            'secure' => request()->isSsl(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
         Ret::Success(0, [], '已退出登录');
     }
 
@@ -118,18 +131,20 @@ class Login extends CommonController
      * @param string $username 登录用户名
      * @param string $ip 登录 IP
      * @param int $success 是否成功（1成功 0失败）
-     * @param string $password 登录密码（仅失败记录，成功时留空）
      * @param string $reason 结果说明
      * @param int $userId 用户ID（未知为0）
+     *
+     * 尝试密码一律不落库：登录日志在后台对任意管理员可见，
+     * 记录明文密码会把"输错一次的密码"直接交给其他账号，等同于凭据泄露。
      */
-    private function recordLoginLog($username, $ip, $success, $password, $reason, $userId = 0)
+    private function recordLoginLog($username, $ip, $success, $reason, $userId = 0)
     {
         AdminLoginLogModel::create([
             'user_id' => $userId,
             'username' => $username ?? '',
             'ip' => $ip,
             'success' => $success,
-            'password' => $success == 1 ? '' : ($password ?? ''),
+            'password' => '',
             'reason' => $reason,
         ]);
     }

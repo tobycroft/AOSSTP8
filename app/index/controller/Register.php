@@ -109,7 +109,14 @@ class Register extends CommonController
         // 记录登录日志（注册即首次登录）
         LoginLogModel::addLog(intval($model->id), $username, $ip, 1, '注册并登录');
 
-        setcookie('user_token', $token, time() + 86400, '/');
+        // HttpOnly 防脚本读取、SameSite=Lax 阻断跨站表单提交（CSRF）
+        setcookie('user_token', $token, [
+            'expires' => time() + 86400,
+            'path' => '/',
+            'secure' => request()->isSsl(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
 
         Ret::Success(0, [
             'token' => $token,

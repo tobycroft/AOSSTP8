@@ -15,7 +15,7 @@ class push extends CommonController
     {
         $tag = Input::Get("tag");
         $param = Input::Get("param", false);
-        $data = HookModel::where("tag", $tag)->select();
+        $data = HookModel::where("tag", $tag)->where("status", 1)->select();
         if (!$data->isEmpty()) {
             $rets = [];
             $status = [];
