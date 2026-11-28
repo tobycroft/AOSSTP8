@@ -24,7 +24,7 @@ class Login extends CommonController
         $username = (string)Input::Post('username');
         $password = (string)Input::Post('password');
         if ($username === '' || strlen($username) > 64 || strlen($password) > 256) {
-            Ret::Fail(401, ['need_captcha' => true], '用户名或密码错误');
+            Ret::Fail(401, ['need_captcha' => true], '登录失败');
         }
         // 验证码仅在风控要求时必需，此处不做必填校验
         $code = Input::Post('code', false);
@@ -50,19 +50,21 @@ class Login extends CommonController
         $model = new AdminUserModel();
         $user = $model->api_find_username($username);
 
+        // 对外统一提示「登录失败」：不区分账号不存在 / 密码错误 / 账号禁用，
+        // 避免账号枚举；具体原因只写入后台登录日志，供管理员自查。
         if ($user->isEmpty()) {
             $this->recordLoginLog($username, $ip, 0, $password, '用户名不存在');
-            Ret::Fail(401, ['need_captcha' => true], '用户名或密码错误');
+            Ret::Fail(401, ['need_captcha' => true], '登录失败');
         }
 
         if ($user['status'] != 1) {
             $this->recordLoginLog($username, $ip, 0, $password, '账号已被禁用', $user['id']);
-            Ret::Fail(403, ['need_captcha' => true], '账号已被禁用');
+            Ret::Fail(401, ['need_captcha' => true], '登录失败');
         }
 
         if (!password_verify($password, $user['password'])) {
             $this->recordLoginLog($username, $ip, 0, $password, '密码错误', $user['id']);
-            Ret::Fail(401, ['need_captcha' => true], '用户名或密码错误');
+            Ret::Fail(401, ['need_captcha' => true], '登录失败');
         }
 
         $token = AdminAuth::generateToken();
