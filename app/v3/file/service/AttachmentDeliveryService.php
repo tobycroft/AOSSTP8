@@ -360,9 +360,14 @@ final class AttachmentDeliveryService
         $ttl = self::deliverCacheTtl();
         $cacheKey = self::CACHE_PREFIX . 'v:' . $bucketPath . ':' . $md5;
         if ($ttl > 0) {
-            $hit = Cache::store()->get($cacheKey);
-            if (is_array($hit) && isset($hit['path'])) {
-                return $hit;
+            try {
+                $hit = Cache::store()->get($cacheKey);
+                if (is_array($hit) && isset($hit['path'])) {
+                    return $hit;
+                }
+            } catch (Throwable $e) {
+                // 缓存后端不可用（如密钥轮换后 Redis 认证失败）时必须降级回表：
+                // 分发链路一旦抛异常，nginx auth_request 会直接返回 500，所有图片裂图。
             }
         }
 
@@ -384,7 +389,11 @@ final class AttachmentDeliveryService
             if (self::pathBelongsToBucket($bucket, (string)($row['path'] ?? ''))) {
                 $cached = self::cacheableRow($row);
                 if ($ttl > 0) {
-                    Cache::store()->set($cacheKey, $cached, $ttl);
+                    try {
+                        Cache::store()->set($cacheKey, $cached, $ttl);
+                    } catch (Throwable $e) {
+                        // 写缓存失败不影响分发结果
+                    }
                 }
                 return $cached;
             }
@@ -401,9 +410,13 @@ final class AttachmentDeliveryService
         $ttl = self::deliverCacheTtl();
         $cacheKey = self::CACHE_PREFIX . 'c:' . $id;
         if ($ttl > 0) {
-            $hit = Cache::store()->get($cacheKey);
-            if (is_array($hit) && isset($hit['path'])) {
-                return $hit;
+            try {
+                $hit = Cache::store()->get($cacheKey);
+                if (is_array($hit) && isset($hit['path'])) {
+                    return $hit;
+                }
+            } catch (Throwable $e) {
+                // 缓存后端不可用时降级回表，避免取件码分发 500
             }
         }
         $row = Db::name('ao_attachment')
@@ -416,7 +429,11 @@ final class AttachmentDeliveryService
         }
         $cached = self::cacheableRow($row);
         if ($ttl > 0) {
-            Cache::store()->set($cacheKey, $cached, $ttl);
+            try {
+                Cache::store()->set($cacheKey, $cached, $ttl);
+            } catch (Throwable $e) {
+                // 写缓存失败不影响分发结果
+            }
         }
         return $cached;
     }
