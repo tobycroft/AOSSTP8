@@ -15,9 +15,61 @@ use app\admin\model\AdminLoginLogModel;
  *   - IP 维度：页面加载时即可判定，用于"默认展示验证码"；
  *   - 账号维度：防止 IPv6 临时地址轮换导致状态丢失，保证登录接口的强制力。
  *   任取其一命中失败记录即要求验证码，成功登录后两个维度同时自动解除。
+ *
+ * 另外提供 fail2ban 式 IP 锁定：同一 IP 在 24 小时内失败满 5 次即锁定一天。
  */
 class LoginGuard
 {
+    /** 触发 IP 锁定的失败次数 */
+    const MAX_FAILS = 5;
+
+    /** IP 锁定/统计窗口（秒）：锁定一天 */
+    const LOCK_TTL = 86400;
+
+    /**
+     * 该 IP 是否已被锁定
+     *
+     * 只统计最近一次成功登录之后的失败记录（成功登录即清零），
+     * 达到 MAX_FAILS 后以最后一次失败时间为起点锁定 LOCK_TTL。
+     * 查询异常时按「未锁定」降级，避免日志表故障阻断正常登录。
+     *
+     * @param string|null $ip 客户端 IP，缺省取当前请求 IP
+     */
+    public static function isLocked(?string $ip = null): bool
+    {
+        $ip = $ip ?: request()->ip();
+        if (empty($ip)) {
+            return false;
+        }
+
+        try {
+            $since = date('Y-m-d H:i:s', time() - self::LOCK_TTL);
+            $lastSuccess = AdminLoginLogModel::where('ip', $ip)
+                ->where('success', 1)
+                ->order('id', 'desc')
+                ->value('create_time');
+
+            $failQuery = function () use ($ip, $since, $lastSuccess) {
+                $query = AdminLoginLogModel::where('ip', $ip)
+                    ->where('success', 0)
+                    ->where('create_time', '>=', $since);
+                if (!empty($lastSuccess)) {
+                    $query->where('create_time', '>', $lastSuccess);
+                }
+                return $query;
+            };
+
+            if ((int)$failQuery()->count() < self::MAX_FAILS) {
+                return false;
+            }
+
+            $lastFail = $failQuery()->order('id', 'desc')->value('create_time');
+            return !empty($lastFail) && strtotime((string)$lastFail) + self::LOCK_TTL > time();
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     /**
      * 判断本次登录是否需要验证码
      * @param string|null $ip 客户端 IP，缺省取当前请求 IP

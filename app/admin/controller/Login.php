@@ -30,6 +30,12 @@ class Login extends CommonController
         $code = Input::Post('code', false);
         $ip = request()->ip();
 
+        // fail2ban：该 IP 在 24 小时内失败满 5 次后锁定一天，直接拒绝且不再写日志，
+        // 避免攻击者继续尝试时不断续期锁定。
+        if (LoginGuard::isLocked($ip)) {
+            Ret::Fail(401, ['need_captcha' => true], '登录失败');
+        }
+
         // 风控：同一 IP 或同一账号最近一次尝试为失败时才校验验证码；登录成功则免验证码
         if (LoginGuard::needCaptcha($ip, $username)) {
             // 验证验证码（从 cookie 读取 hash）
