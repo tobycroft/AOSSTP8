@@ -63,6 +63,12 @@ class Layout
                 'excel' => ['label' => 'Excel缓存', 'url' => '/admin/excel'],
             ],
         ],
+        'system' => [
+            'title' => '系统设置',
+            'items' => [
+                'system_param' => ['label' => '系统参数', 'url' => '/admin/system_param'],
+            ],
+        ],
         'admin' => [
             'title' => '管理员',
             'items' => [

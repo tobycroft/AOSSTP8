@@ -1,0 +1,169 @@
+{extend name="layout/base" /}
+{block name="content"}
+<div class="toolbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+        <h2>系统参数</h2>
+        <div class="search-box">
+            <input type="text" id="searchKeyword" placeholder="输入参数名搜索" value="{$keyword}" style="padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 4px; width: 220px; outline: none;" onkeydown="if(event.key==='Enter')doSearch()">
+            <select id="limitSelect" onchange="doSearch()" style="padding: 8px 8px; margin-left: 8px; border: 1px solid #d9d9d9; border-radius: 4px; outline: none;">
+                <option value="">每页行数</option>
+                {foreach $limitOptions as $opt}
+                <option value="{$opt}" {if $opt==$limit}selected{/if}>{$opt}</option>
+                {/foreach}
+            </select>
+            <button class="btn btn-primary" onclick="doSearch()" style="margin-left: 8px;">搜索</button>
+            <button class="btn btn-primary" onclick="openCreate()" style="margin-left: 8px;">新增参数</button>
+        </div>
+    </div>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>参数名</th>
+            <th>参数值</th>
+            <th>类型</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {foreach $list as $item}
+        <tr>
+            <td style="font-family:monospace;font-size:12px;">{$item.key}</td>
+            <td style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="{$item.value_attr}" data-value="{$item.value_attr}" onmouseenter="showTooltip(this)" onmouseleave="hideTooltip(this)">{$item.value_short}</td>
+            <td>{if $item.sensitive}<span class="status-badge" style="background:#fff7e6;color:#d46b08;border:1px solid #ffd591;">敏感</span>{else/}<span class="status-badge" style="background:#f5f5f5;color:#595959;border:1px solid #d9d9d9;">普通</span>{/if}</td>
+            <td>
+                <button class="btn btn-sm" data-key="{$item.key_attr}" data-sensitive="{if $item.sensitive}1{else/}0{/if}" data-value="{$item.value_attr}" onclick="openEdit(this)">编辑</button>
+                {if $item.protected}
+                <button class="btn btn-sm" disabled title="系统内建参数不能删除">删除</button>
+                {else/}
+                <button class="btn btn-sm btn-danger" onclick="doDelete('{$item.key_attr}')">删除</button>
+                {/if}
+            </td>
+        </tr>
+        {/foreach}
+    </tbody>
+</table>
+{$pagination|raw}
+<div id="tooltipBox" style="display:none;position:fixed;background:rgba(0,0,0,0.85);color:#fff;padding:8px 12px;border-radius:4px;font-size:12px;white-space:pre-wrap;word-break:break-word;max-width:500px;z-index:9999;box-shadow:0 2px 8px rgba(0,0,0,0.15);"></div>
+
+<div class="modal" id="paramModal">
+    <div class="modal-content">
+        <h3 id="modalTitle">系统参数</h3>
+        <div style="margin-bottom:12px;">
+            <label style="display:block;margin-bottom:6px;">参数名</label>
+            <input type="text" id="paramKey" style="width:100%;padding:8px 10px;box-sizing:border-box;" placeholder="例如 hook_github_secret">
+        </div>
+        <div style="margin-bottom:12px;">
+            <label style="display:block;margin-bottom:6px;">参数值</label>
+            <textarea id="paramValue" rows="5" style="width:100%;padding:8px 10px;box-sizing:border-box;resize:vertical;"></textarea>
+            <div id="sensitiveHint" style="color:#d46b08;font-size:12px;margin-top:6px;display:none;">敏感参数不回显明文。留空表示保持原值。</div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="btn" id="genBtn" onclick="fillRandomSecret()" style="display:none;margin-right:auto;">生成 64 位随机值</button>
+            <button type="button" class="btn btn-primary" onclick="saveParam()">保存</button>
+            <button type="button" class="btn" onclick="closeModal()">取消</button>
+        </div>
+    </div>
+</div>
+{/block}
+{block name="script"}
+{literal}
+<script>
+var editing = false;
+var editingSensitive = false;
+
+function openCreate() {
+    editing = false;
+    editingSensitive = false;
+    document.getElementById('modalTitle').textContent = '新增系统参数';
+    var key = document.getElementById('paramKey');
+    key.value = '';
+    key.readOnly = false;
+    document.getElementById('paramValue').value = '';
+    document.getElementById('paramValue').placeholder = '';
+    document.getElementById('sensitiveHint').style.display = 'none';
+    document.getElementById('genBtn').style.display = 'none';
+    document.getElementById('paramModal').classList.add('show');
+}
+function openEdit(btn) {
+    editing = true;
+    editingSensitive = btn.getAttribute('data-sensitive') === '1';
+    document.getElementById('modalTitle').textContent = '编辑系统参数';
+    var key = document.getElementById('paramKey');
+    key.value = btn.getAttribute('data-key');
+    key.readOnly = true;
+    var value = document.getElementById('paramValue');
+    value.value = editingSensitive ? '' : btn.getAttribute('data-value');
+    value.placeholder = editingSensitive ? '留空表示不修改' : '';
+    document.getElementById('sensitiveHint').style.display = editingSensitive ? 'block' : 'none';
+    document.getElementById('genBtn').style.display = editingSensitive ? 'inline-block' : 'none';
+    document.getElementById('paramModal').classList.add('show');
+}
+function closeModal() {
+    document.getElementById('paramModal').classList.remove('show');
+}
+function fillRandomSecret() {
+    var bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    var hex = '';
+    for (var i = 0; i < bytes.length; i++) {
+        hex += ('0' + bytes[i].toString(16)).slice(-2);
+    }
+    document.getElementById('paramValue').value = hex;
+}
+function doSearch() {
+    var keyword = document.getElementById('searchKeyword').value;
+    var limit = document.getElementById('limitSelect').value;
+    var url = '/admin/system_param?page=1';
+    if (keyword) url += '&keyword=' + encodeURIComponent(keyword);
+    if (limit) url += '&limit=' + limit;
+    window.location.href = url;
+}
+function sendRequest(method, body, onDone) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, '/admin/system_param', true);
+    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+    xhr.setRequestHeader('admin-token', localStorage.getItem('admin_token'));
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState == 4) {
+            var res = {};
+            try { res = JSON.parse(xhr.responseText); } catch (e) {}
+            onDone(res);
+        }
+    };
+    xhr.send(body);
+}
+function saveParam() {
+    var key = document.getElementById('paramKey').value.trim();
+    var value = document.getElementById('paramValue').value;
+    if (!key) { alert('参数名不能为空'); return; }
+    if (editingSensitive && value === '') { alert('留空表示不修改，请确认后关闭窗口'); return; }
+    var body = 'key=' + encodeURIComponent(key) + '&value=' + encodeURIComponent(value);
+    sendRequest(editing ? 'POST' : 'PUT', body, function(res) {
+        if (res.code == 0) location.reload();
+        else alert(res.echo || '操作失败');
+    });
+}
+function doDelete(key) {
+    if (!confirm('确定要删除参数 ' + key + ' 吗？')) return;
+    sendRequest('DELETE', 'key=' + encodeURIComponent(key), function(res) {
+        if (res.code == 0) location.reload();
+        else alert(res.echo || '操作失败');
+    });
+}
+var tooltipBox = document.getElementById('tooltipBox');
+function showTooltip(el) {
+    var content = el.getAttribute('data-value');
+    if (!content) return;
+    var rect = el.getBoundingClientRect();
+    tooltipBox.style.display = 'block';
+    tooltipBox.style.left = rect.left + 'px';
+    tooltipBox.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
+    tooltipBox.textContent = content;
+}
+function hideTooltip() {
+    tooltipBox.style.display = 'none';
+}
+</script>
+{/literal}
+{/block}
