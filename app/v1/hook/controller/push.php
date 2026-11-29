@@ -51,6 +51,54 @@ class push extends CommonController
         return $remote;
     }
 
+    /** 统一写一条尝试日志：鉴权失败、参数错误、未找到项目、下游成功/失败都走这里 */
+    private function writeAttemptLog(string $tag, string $remark, bool $success, string $recv, string $url): void
+    {
+        HookLogModel::create([
+            'tag' => $tag,
+            'remark' => $remark,
+            'ip' => $this->sourceIp(),
+            'success' => $success ? 1 : 0,
+            'url' => $url,
+            'recv' => $recv,
+        ]);
+    }
+
+    /** 当前请求 URL，写日志前统一脱敏（auth / access_key 等） */
+    private function currentUrl(): string
+    {
+        return $this->redactUrl((string)request()->url(true));
+    }
+
+    /** 日志归属 tag：/hook 取 GET tag，GitHub 取 payload.repository.name */
+    private function requestTag(): string
+    {
+        $tag = trim((string)Input::Get('tag', false));
+        if ($tag !== '') {
+            return $tag;
+        }
+
+        // GitHub 两种 payload 都要能取到 repository.name 作为日志归属
+        $payloadRaw = (string)Input::Post('payload', false);
+        if ($payloadRaw === '' && str_contains($this->rawBody, 'payload=')) {
+            $form = [];
+            parse_str($this->rawBody, $form);
+            $payloadRaw = (string)($form['payload'] ?? '');
+        }
+        if ($payloadRaw === '') {
+            $payloadRaw = $this->rawBody;
+        }
+        if ($payloadRaw === '') {
+            return '';
+        }
+
+        $payload = json_decode($payloadRaw, true);
+        if (!is_array($payload)) {
+            return '';
+        }
+        return trim((string)($payload['repository']['name'] ?? ''));
+    }
+
     public function initialize()
     {
         parent::initialize();
@@ -60,6 +108,7 @@ class push extends CommonController
         // 四段式通用路由（/v1/hook/push/single 等）不再直达本控制器。
         $path = strtolower(trim(request()->pathinfo(), '/'));
         if (!in_array($path, ['hook', 'github'], true)) {
+            $this->writeAttemptLog('', '非法 Hook 路径', false, 'path=' . $path, $this->currentUrl());
             http_response_code(404);
             Ret::Fail(404, null, 'Not Found');
         }
@@ -84,6 +133,14 @@ class push extends CommonController
             $provided = trim((string)Input::Get('auth', false));
         }
         if ($configured === '' || $provided === '' || !hash_equals($configured, $provided)) {
+            if ($configured === '') {
+                $reason = '服务端未配置 hook_auth_key';
+            } elseif ($provided === '') {
+                $reason = '缺少 X-Hook-Auth 或 auth 参数';
+            } else {
+                $reason = 'Hook 鉴权密钥不匹配';
+            }
+            $this->writeAttemptLog($this->requestTag(), 'Hook 鉴权失败', false, $reason, $this->currentUrl());
             http_response_code(403);
             Ret::Fail(403, null, 'Hook 鉴权密钥无效');
         }
@@ -96,6 +153,14 @@ class push extends CommonController
         $signature = trim((string)Request::header('X-Hub-Signature-256', ''));
         $expected = 'sha256=' . hash_hmac('sha256', $this->rawBody, $secret);
         if ($secret === '' || $signature === '' || !hash_equals($expected, $signature)) {
+            if ($secret === '') {
+                $reason = '服务端未配置 hook_github_secret';
+            } elseif ($signature === '') {
+                $reason = '缺少 X-Hub-Signature-256';
+            } else {
+                $reason = 'X-Hub-Signature-256 不匹配';
+            }
+            $this->writeAttemptLog($this->requestTag(), 'GitHub 签名校验失败', false, $reason, $this->currentUrl());
             http_response_code(403);
             Ret::Fail(403, null, 'GitHub 签名校验失败');
         }
@@ -162,14 +227,7 @@ class push extends CommonController
      */
     private function writeLog(string $tag, string $remark, mixed $ret, string $url): void
     {
-        HookLogModel::create([
-            'tag' => $tag,
-            'remark' => $remark,
-            'ip' => $this->sourceIp(),
-            'success' => $this->isSuccessResponse($ret),
-            'url' => $url,
-            'recv' => $ret,
-        ]);
+        $this->writeAttemptLog($tag, $remark, $this->isSuccessResponse($ret), $url, (string)$ret);
     }
 
     public function single()
@@ -227,6 +285,7 @@ class push extends CommonController
             }
             Ret::Success(0, $rets, 'total:' . count($data) . ',fail:' . count($status));
         } else {
+            $this->writeAttemptLog($tag, '未找到项目', false, '未找到项目', $this->currentUrl());
             Ret::Fail(404, null, "未找到项目");
         }
     }
@@ -246,6 +305,7 @@ class push extends CommonController
             $payload = json_decode($this->rawBody, 1);
         }
         if (!isset($payload['repository']['name'])) {
+            $this->writeAttemptLog('', 'GitHub payload 参数错误', false, '未找到repository-name字段', $this->currentUrl());
             Ret::Fail(400, null, "未找到repository-name字段");
         }
         $branch = "master";
@@ -302,6 +362,7 @@ class push extends CommonController
             }
             Ret::Success(0, $rets, 'total:' . count($data) . ',fail:' . count($status));
         } else {
+            $this->writeAttemptLog($payload['repository']['name'], '未找到项目', false, '未找到项目', $this->currentUrl());
             Ret::Fail(404, null, '未找到项目');
         }
     }
