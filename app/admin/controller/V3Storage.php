@@ -8,6 +8,7 @@ use app\admin\utils\AdminAuth;
 use app\admin\utils\Layout;
 use app\v3\common\ConfigCache;
 use app\v3\common\UploadFolder;
+use app\v3\file\service\UploadTokenService;
 use BaseController\CommonController;
 use Input;
 use Ret;
@@ -20,6 +21,7 @@ use Ret;
  *   - 允许上传的后缀、单文件大小上限
  *   - 存本地（local）还是传远程（oss）
  *   - 远程时用哪套 OSS 凭据（oss_tag → ao_oss_aliyun，仅凭据仓库）
+ *   - 上传 key 的有效期与签名盐值（upload_ttl / upload_salt，按 Bucket 独立生效）
  * 项目（secret）与一个或多个 Bucket 的授权关系在「存储项目」菜单维护，
  * Bucket 不再绑定项目（ao_v3_storage.project_id 仅保留为历史兼容列）。
  * 不再包含 ao_oss 的 token / code / main_type 等历史概念。
@@ -80,6 +82,8 @@ class V3Storage extends CommonController
                 'oss_bucket' => $tag !== '' ? ($credBuckets[$tag] ?? '') : '',
                 'cred_invalid' => $tag !== '' && !isset($credBuckets[$tag]),
                 'url' => (string)$item['url'],
+                'upload_ttl' => UploadTokenService::normalizeTtl($item['upload_ttl'] ?? null),
+                'upload_salt' => (string)($item['upload_salt'] ?? ''),
                 'status' => $item['status'],
             ];
         }
@@ -160,6 +164,31 @@ class V3Storage extends CommonController
             Ret::Fail(400, null, '请填写允许上传的后缀');
         }
         return implode(',', array_keys($exts));
+    }
+
+    /**
+     * 上传签名盐值：任意可见字符串，8~64 字符；留空则自动生成随机 16 位十六进制。
+     *
+     * 改动盐值会让该 Bucket 已签发未过期的上传 key 全部失效，
+     * 但不影响 secret / SDK 信封鉴权，也不影响其他 Bucket。
+     */
+    private function readUploadSalt(string $method): string
+    {
+        $raw = $method === 'put'
+            ? (string)Input::Put('upload_salt', false)
+            : (string)Input::Post('upload_salt', false);
+        $salt = trim($raw);
+        if ($salt === '') {
+            return UploadTokenService::randomSalt();
+        }
+        $len = mb_strlen($salt);
+        if ($len < 8 || $len > 64) {
+            Ret::Fail(400, null, '上传盐值需为 8~64 个字符，或留空自动生成');
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/u', $salt) === 1) {
+            Ret::Fail(400, null, '上传盐值不能包含控制字符');
+        }
+        return $salt;
     }
 
     /**
@@ -266,6 +295,8 @@ class V3Storage extends CommonController
             'oss_type' => $type === 'oss' ? 'aliyun' : 'none',
             'oss_tag' => $ossTag,
             'url' => $url,
+            'upload_ttl' => UploadTokenService::normalizeTtl(Input::Put('upload_ttl', false)),
+            'upload_salt' => $this->readUploadSalt('put'),
             'status' => Input::PutInt('status', 1),
         ]);
         ConfigCache::flush();
@@ -298,6 +329,13 @@ class V3Storage extends CommonController
         if (request()->has('ext', 'post')) $data['ext'] = $this->readExt('post');
         if (request()->has('size', 'post')) $data['size'] = max(1, Input::PostInt('size'));
         if (request()->has('type', 'post')) $data['type'] = $this->readType('post');
+
+        if (request()->has('upload_ttl', 'post')) {
+            $data['upload_ttl'] = UploadTokenService::normalizeTtl(Input::Post('upload_ttl', false));
+        }
+        if (request()->has('upload_salt', 'post')) {
+            $data['upload_salt'] = $this->readUploadSalt('post');
+        }
 
         // 域名校验依赖最终类型：oss 必填、local 可留空回退全局
         $finalType = $data['type'] ?? (string)$item['type'];

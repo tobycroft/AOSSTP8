@@ -121,12 +121,20 @@ class index extends CommonController
             Ret::Fail(401, null, '临时token无效或已过期');
         }
 
+        // 按 key 中的 bucket_id 定位 Bucket。验签所需的 salt 就在这行记录里，
+        // 因此把 Bucket 加载前移到验签之前；api_find_id 自带缓存，查询次数不变。
+        $storageId = $parsed['bucket_id'];
+        $bucket = V3StorageModel::api_find_id($storageId);
+        if (empty($bucket)) {
+            Ret::Fail(401, null, '存储配置不可用');
+        }
+
         // 签名覆盖全部字段，恒定时比对；通过即证明是本项目签发的 key。
-        // salt 取自上面已加载的同一行项目记录，零新增查表；后台轮换 salt 后旧 key 立即失效。
+        // salt 取自上面已加载的同一行 Bucket 记录，零新增查表；后台改 salt 后该 Bucket 旧 key 立即失效。
         if (!UploadTokenService::verify(
             $parsed,
             (string)$project['secret'],
-            (string)($project['upload_salt'] ?? '')
+            (string)($bucket['upload_salt'] ?? '')
         )) {
             Ret::Fail(401, null, '临时token无效或已过期');
         }
@@ -136,12 +144,6 @@ class index extends CommonController
             Ret::Fail(401, null, '临时token无效或已过期');
         }
 
-        // 按 key 中的 bucket_id 定位 Bucket，并组装落盘用 proc
-        $storageId = $parsed['bucket_id'];
-        $bucket = V3StorageModel::api_find_id($storageId);
-        if (empty($bucket)) {
-            Ret::Fail(401, null, '存储配置不可用');
-        }
         $this->storageId = $storageId;
         $this->bucket = $bucket;
         $this->token = V3StorageModel::api_group_key($storageId);

@@ -20,13 +20,15 @@ CREATE TABLE `ao_v3_storage`（V3 存储 Bucket）:
   `oss_type` enum('none','aliyun') NOT NULL DEFAULT 'none' COMMENT '远程凭据类型，type=oss 时固定 aliyun',
   `oss_tag` varchar(255) NOT NULL DEFAULT '' COMMENT '远程凭据标识，对应 ao_oss_aliyun.tag',
   `url` varchar(255) NOT NULL DEFAULT '' COMMENT '对外访问域名：local 为虚拟目录域名（留空回退全局 attach_domain），oss 为直链前缀（必填）',
+  `upload_ttl` int unsigned NOT NULL DEFAULT 300 COMMENT '文件上传 key 有效期（秒），后台可改',
+  `upload_salt` varchar(64) NOT NULL DEFAULT '' COMMENT '上传签名盐值（任意字符串8~64），修改即让该 Bucket 未过期 key 失效',
   `status` tinyint(1) NOT NULL DEFAULT 1,
   `date` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
   注：旧版唯一键 uk_v3s_project(project_id) 需 DROP，否则同一项目无法关联多个 Bucket。
 
 V3 存储模型是「Bucket」：Bucket 自己描述落盘 Path、允许的后缀、大小上限、
-以及存本地还是传远程。项目与 Bucket 的一对多关系在 ao_v3_storage_project 中维护，
+存本地还是传远程，以及上传 key 的有效期与签名盐值。项目与 Bucket 的一对多关系在 ao_v3_storage_project 中维护，
 一个项目（secret）可授权多个 Bucket，默认 Bucket 可选；未设默认时请求必须显式指定 bucket。
 不含 ao_oss 的 token/code/main_type 等历史概念；远程凭据按 oss_tag 复用
 ao_oss_aliyun（仅凭据仓库，不是项目绑定关系）。

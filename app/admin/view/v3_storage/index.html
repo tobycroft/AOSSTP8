@@ -13,6 +13,7 @@
 <div class="card">
     <p>这里的每一项就是一个 <b>Bucket</b>，只维护「文件存到哪（Path）」「返回地址用哪个域名」「允许哪些后缀」「单文件多大」「存本站还是传远程」。一个项目（secret）可以使用多个 Bucket，授权关系与默认 Bucket 在「存储项目」中配置。</p>
     <p style="margin-top:6px;">「访问域名」按 Bucket 独立生效：本地 Bucket 填 <code>https://域名[:端口]</code> 后，<code>/attachment</code> 与 <code>/file</code> 地址都用它拼接（该域名需指向本站，含 nginx internal location）；留空则使用系统参数 <code>attach_domain</code>。OSS Bucket 仍填直链前缀。</p>
+    <p style="margin-top:6px;">「上传有效期」与「上传盐值」按 Bucket 独立生效：修改盐值会让该 Bucket 所有未过期的上传 key 立即失效，SDK 与其他 Bucket 不受影响。盐值可手动填写任意 8~64 字符，留空则自动生成。</p>
 </div>
 <table>
     <thead>
@@ -24,6 +25,8 @@
             <th>访问域名</th>
             <th>允许后缀</th>
             <th>大小上限</th>
+            <th>上传有效期</th>
+            <th>上传盐值</th>
             <th>远程桶</th>
             <th>状态</th>
             <th>操作</th>
@@ -53,6 +56,8 @@
             </td>
             <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$item.ext}">{$item.ext}</td>
             <td>{$item.size} KB</td>
+            <td style="font-family:monospace;font-size:12px;">{$item.upload_ttl} 秒</td>
+            <td style="font-family:monospace;font-size:12px;color:#8c8c8c;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="修改该 Bucket 的盐值会让其未过期的上传 key 全部失效">{$item.upload_salt}</td>
             <td>
                 {if $item.type == 'local'}
                 <span style="color:#8c8c8c;">-</span>
@@ -73,6 +78,8 @@
                     data-url="{$item.url|htmlspecialchars}"
                     data-ext="{$item.ext|htmlspecialchars}"
                     data-size="{$item.size}"
+                    data-upload-ttl="{$item.upload_ttl}"
+                    data-upload-salt="{$item.upload_salt|htmlspecialchars}"
                     data-status="{$item.status}"
                     onclick="openCopy(this)">复制</button>
                 <button class="btn btn-sm btn-edit"
@@ -84,6 +91,8 @@
                     data-url="{$item.url|htmlspecialchars}"
                     data-ext="{$item.ext|htmlspecialchars}"
                     data-size="{$item.size}"
+                    data-upload-ttl="{$item.upload_ttl}"
+                    data-upload-salt="{$item.upload_salt|htmlspecialchars}"
                     data-status="{$item.status}"
                     onclick="openEdit(this)">编辑</button>
                 <button class="btn btn-sm btn-del" onclick="doDelete({$item.id})">删除</button>
@@ -145,6 +154,16 @@
             <label>大小上限（KB）</label>
             <input type="number" id="formSize" min="1" step="1" value="16384">
             <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">单文件超过该大小将被拒绝。</div>
+        </div>
+        <div class="form-group">
+            <label>上传 Token 有效期（秒）</label>
+            <input type="number" id="formUploadTtl" min="30" max="86400" step="1" placeholder="300" maxlength="5">
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">30~86400 秒，默认 300；留空或非法值回退 300。修改后只影响新签发的 key。</div>
+        </div>
+        <div class="form-group">
+            <label>上传盐值</label>
+            <input type="text" id="formUploadSalt" placeholder="任意 8~64 字符，留空自动生成" maxlength="64" autocomplete="off">
+            <div style="font-size:12px;color:#fa541c;margin-top:4px;">修改后该 Bucket 所有未过期的上传 key 立即失效；其他 Bucket 与 SDK 不受影响。</div>
         </div>
         <div class="form-group">
             <label>状态</label>
@@ -341,6 +360,8 @@ function openCreate() {
     document.getElementById('formUrl').value = '';
     setExtValue('jpg,jpeg,png,gif,bmp,webp,svg,ico');
     document.getElementById('formSize').value = '16384';
+    document.getElementById('formUploadTtl').value = '300';
+    document.getElementById('formUploadSalt').value = '';
     document.getElementById('formStatus').value = '1';
     toggleType();
     document.getElementById('v3StorageModal').classList.add('show');
@@ -358,6 +379,8 @@ function openEdit(btn) {
     document.getElementById('formUrl').value = d.url || '';
     setExtValue(d.ext || '');
     document.getElementById('formSize').value = d.size || '16384';
+    document.getElementById('formUploadTtl').value = d.uploadTtl || '300';
+    document.getElementById('formUploadSalt').value = d.uploadSalt || '';
     document.getElementById('formStatus').value = d.status || '1';
     toggleType();
     document.getElementById('v3StorageModal').classList.add('show');
@@ -384,6 +407,9 @@ function openCopy(btn) {
     document.getElementById('formUrl').value = d.url || '';
     setExtValue(d.ext || '');
     document.getElementById('formSize').value = d.size || '16384';
+    // 副本不复制盐值：留空让服务端生成独立盐值，避免两个 Bucket 共用签名
+    document.getElementById('formUploadTtl').value = d.uploadTtl || '300';
+    document.getElementById('formUploadSalt').value = '';
     document.getElementById('formStatus').value = d.status || '1';
     toggleType();
     document.getElementById('v3StorageModal').classList.add('show');
@@ -418,6 +444,16 @@ function submitForm() {
     }
     var ext = document.getElementById('formExt').value.trim();
     if (!ext) { alert('请至少选择一种允许上传的后缀'); return; }
+    var uploadTtl = document.getElementById('formUploadTtl').value.trim();
+    var uploadSalt = document.getElementById('formUploadSalt').value.trim();
+    if (uploadTtl && (parseInt(uploadTtl, 10) < 30 || parseInt(uploadTtl, 10) > 86400)) {
+        alert('上传 Token 有效期需在 30~86400 秒之间，或留空使用默认 300');
+        return;
+    }
+    if (uploadSalt && (uploadSalt.length < 8 || uploadSalt.length > 64)) {
+        alert('上传盐值需为 8~64 个字符，或留空自动生成');
+        return;
+    }
     var params = 'name=' + encodeURIComponent(name)
         + '&path=' + encodeURIComponent(path)
         + '&type=' + encodeURIComponent(type)
@@ -425,6 +461,8 @@ function submitForm() {
         + '&url=' + encodeURIComponent(url)
         + '&ext=' + encodeURIComponent(ext)
         + '&size=' + document.getElementById('formSize').value
+        + '&upload_ttl=' + encodeURIComponent(uploadTtl)
+        + '&upload_salt=' + encodeURIComponent(uploadSalt)
         + '&status=' + document.getElementById('formStatus').value;
     if (id) params += '&id=' + id;
     var xhr = new XMLHttpRequest();

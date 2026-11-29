@@ -135,8 +135,7 @@
     \think\facade\Route::any('admin/v3_grant/grants', '\app\admin\controller\V3Grant@grants');
     \think\facade\Route::any('admin/v3_grant', '\app\admin\controller\V3Grant@index');
 
-    // v3 项目管理（鉴权信息 + 上传凭证配置；AI 授权、存储配置在各自独立 menu 维护）
-    \think\facade\Route::any('admin/v3_project/rotateUploadSalt', '\app\admin\controller\V3Project@rotateUploadSalt');
+    // v3 项目管理（只维护鉴权信息；AI 授权、上传配置与存储配置在各自独立 menu 维护）
     \think\facade\Route::any('admin/v3_project/resetSecret', '\app\admin\controller\V3Project@resetSecret');
     \think\facade\Route::any('admin/v3_project', '\app\admin\controller\V3Project@index');
 

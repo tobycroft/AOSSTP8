@@ -11,7 +11,7 @@
     </div>
 </div>
 <div class="card">
-    <p>v3 项目维护<b>鉴权信息</b>与<b>上传凭证配置</b>：一个项目（Secret）可使用 v3 下所有应用（AI、Excel、文件上传等），采用信封鉴权（请求只传 kid 与密文，Secret 永不明文传输）。文件上传 key 的有效期可编辑；<b>轮换上传盐值</b>可在不改 Secret、SDK 无需任何改动的前提下，让该项目所有未过期上传 key 立即失效。AI key 的分配与对外模型名在「AI 管理 → AI 授权」维护；<b>v3 文件上传的存储（Bucket）在「存储管理 V3」独立维护</b>（Bucket 自身含落盘 Path、允许后缀与大小上限；一个项目可关联多个 Bucket 并设默认，在「存储项目」中配置），与「存储管理 → 存储项目」（V1/V2 的 ao_oss）无关。</p>
+    <p>v3 项目只维护<b>鉴权信息</b>：一个项目（Secret）可使用 v3 下所有应用（AI、Excel、文件上传等），采用信封鉴权（请求只传 kid 与密文，Secret 永不明文传输）。AI key 的分配与对外模型名在「AI 管理 → AI 授权」维护；<b>v3 文件上传的 Bucket、上传 key 有效期与签名盐值在「存储管理 V3」按 Bucket 维护</b>（一个项目可关联多个 Bucket 并设默认，在「存储项目」中配置），与「存储管理 → 存储项目」（V1/V2 的 ao_oss）无关。</p>
 </div>
 <table>
     <thead>
@@ -19,8 +19,6 @@
             <th>ID</th>
             <th>项目名称</th>
             <th>限流(次/60秒)</th>
-            <th>上传有效期</th>
-            <th>上传盐值</th>
             <th>Secret（v3 凭证）</th>
             <th>kid</th>
             <th>状态</th>
@@ -33,8 +31,6 @@
             <td>{$item.id}</td>
             <td>{$item.name}</td>
             <td>{if $item.rate_limit > 0}<span style="color:#fa541c;">{$item.rate_limit}</span>{else/}<span style="color:#8c8c8c;">不限</span>{/if}</td>
-            <td style="font-family:monospace;font-size:12px;">{$item.upload_ttl} 秒</td>
-            <td style="font-family:monospace;font-size:12px;color:#8c8c8c;" title="轮换后该项目所有未过期上传 key 立即失效">{$item.upload_salt_mask}</td>
             <td style="white-space:nowrap;">
                 <span style="font-family:monospace;font-size:12px;{if !$item.secret_strong}color:#fa541c;{/if}" title="{$item.secret}">{$item.secret_mask}</span>
                 <button class="btn btn-sm" style="background:#595959;color:#fff;margin-left:4px;padding:2px 8px;font-size:12px;" onclick="copySecret('{$item.secret}')">复制</button>
@@ -42,8 +38,7 @@
             <td style="font-family:monospace;font-size:12px;color:#8c8c8c;">{$item.kid}</td>
             <td><span class="status-badge {if $item.status==1}active{else/}inactive{/if}">{if $item.status==1}启用{else/}禁用{/if}</span></td>
             <td>
-                <button class="btn btn-sm btn-edit" onclick="openEdit({$item.id}, '{$item.name|addslashes}', {$item.rate_limit}, {$item.upload_ttl}, {$item.status})">编辑</button>
-                <button class="btn btn-sm" style="background:#722ed1;color:#fff;margin-right:4px;" onclick="doRotateSalt({$item.id})">轮换上传盐值</button>
+                <button class="btn btn-sm btn-edit" onclick="openEdit({$item.id}, '{$item.name|addslashes}', {$item.rate_limit}, {$item.status})">编辑</button>
                 <button class="btn btn-sm" style="background:#fa8c16;color:#fff;margin-right:4px;" onclick="doResetSecret({$item.id})">重置Secret</button>
                 <button class="btn btn-sm btn-del" onclick="doDelete({$item.id})">删除</button>
             </td>
@@ -64,11 +59,6 @@
             <label>接口限流（次 / 60 秒）</label>
             <input type="number" id="formRateLimit" min="0" step="1" placeholder="0" maxlength="10">
             <div style="font-size:12px;color:#8c8c8c;margin-top:4px;">每个项目每 60 秒内允许的请求次数（v3 各应用独立计数）；0 或留空表示不限速。超限返回 429 并带 Retry-After。</div>
-        </div>
-        <div class="form-group">
-            <label>上传 Token 有效期（秒）</label>
-            <input type="number" id="formUploadTtl" min="30" max="86400" step="1" placeholder="300" maxlength="5">
-            <div style="font-size:12px;color:#8c8c8c;margin-top:4px;">文件上传 key 的有效期，30~86400 秒，默认 300。留空或非法值回退 300；修改后新签发的 key 按新值生效，已签发的按原到期时间。</div>
         </div>
         <div class="form-group" id="secretNote" style="display:none;">
             <label>v3 凭证（Secret）</label>
@@ -119,17 +109,15 @@ function openCreate() {
     document.getElementById('editId').value = '';
     document.getElementById('formName').value = '';
     document.getElementById('formRateLimit').value = '0';
-    document.getElementById('formUploadTtl').value = '300';
     document.getElementById('formStatus').value = '1';
     document.getElementById('secretNote').style.display = '';
     document.getElementById('v3Modal').classList.add('show');
 }
-function openEdit(id, name, rateLimit, uploadTtl, status) {
+function openEdit(id, name, rateLimit, status) {
     document.getElementById('modalTitle').textContent = '编辑项目';
     document.getElementById('editId').value = id;
     document.getElementById('formName').value = name;
     document.getElementById('formRateLimit').value = rateLimit;
-    document.getElementById('formUploadTtl').value = uploadTtl;
     document.getElementById('formStatus').value = status;
     document.getElementById('secretNote').style.display = 'none';
     document.getElementById('v3Modal').classList.add('show');
@@ -138,10 +126,8 @@ function submitForm() {
     var id = document.getElementById('editId').value;
     var name = document.getElementById('formName').value;
     var rateLimit = document.getElementById('formRateLimit').value;
-    var uploadTtl = document.getElementById('formUploadTtl').value;
     var status = document.getElementById('formStatus').value;
     if (!name) { alert('项目名称不能为空'); return; }
-    if (uploadTtl && (parseInt(uploadTtl) < 30 || parseInt(uploadTtl) > 86400)) { alert('上传 Token 有效期需在 30~86400 秒之间，或留空使用默认 300'); return; }
     var xhr = new XMLHttpRequest();
     var method = id ? 'POST' : 'PUT';
     xhr.open(method, '/admin/v3_project', true);
@@ -161,28 +147,9 @@ function submitForm() {
             }
         }
     };
-    var params = 'name=' + encodeURIComponent(name) + '&rate_limit=' + rateLimit + '&upload_ttl=' + uploadTtl + '&status=' + status;
+    var params = 'name=' + encodeURIComponent(name) + '&rate_limit=' + rateLimit + '&status=' + status;
     if (id) params += '&id=' + id;
     xhr.send(params);
-}
-function doRotateSalt(id) {
-    if (!confirm('轮换后该项目所有已签发但未过期的上传 key 立即失效，调用方需重新申请 upload_url（SDK 无需改配置）。确定继续？')) return;
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/admin/v3_project/rotateUploadSalt', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhr.setRequestHeader('admin-token', localStorage.getItem('admin_token'));
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState == 4) {
-            var res;
-            try { res = JSON.parse(xhr.responseText); } catch(e) { alert('响应解析失败'); return; }
-            if (res.code == 0) {
-                location.reload();
-            } else {
-                alert(res.echo || '轮换失败');
-            }
-        }
-    };
-    xhr.send('id=' + id);
 }
 function doResetSecret(id) {
     if (!confirm('重置后旧 Secret 与旧 kid 立即失效，调用方必须同步更换，否则 v3 接口将全部鉴权失败。确定继续？')) return;

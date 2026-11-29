@@ -13,8 +13,9 @@ namespace app\v3\file\service;
  *
  * secret 与 salt 都不随 key 下发，仅在服务端签发 / 验签时参与签名：
  *   - secret 是每个项目的凭证，变更会导致 SDK 信封鉴权失效；
- *   - salt 是「上传签名盐值」，只影响上传 key，后台一键轮换即可让该项目
- *     所有未过期的上传 key 立即失效，SDK 与其他 v3 接口完全无感。
+ *   - salt 与有效期按 Bucket 配置（ao_v3_storage），只影响上传 key；后台改某个
+ *     Bucket 的 salt 即可让该 Bucket 所有未过期 key 立即失效，其他 Bucket 与
+ *     SDK / 其他 v3 接口完全无感。
  *
  * 与 file delivery 取件码（AttachmentDeliveryService）的差异：
  *   - 取件码签名是 md5(end|id|secret)，本服务按约定使用 md5(sha256(...))
@@ -26,7 +27,7 @@ namespace app\v3\file\service;
  *     上传阶段不重复查归属，仅用 api_find_id() 加载落盘配置（自带 status=1 过滤）
  *   - 过期时间在上传阶段强制校验；IP 仅在签发时显式指定（SDK 的 ip 参数）才绑定并校验，
  *     留空则跳过 IP 校验，保持既有 SDK 不传 ip 的调用行为
- *   - secret 重置 / 项目停用 / salt 轮换后，旧 key 立即失效
+ *   - secret 重置 / 项目停用 / 对应 Bucket 的 salt 变更后，旧 key 立即失效
  */
 final class UploadTokenService
 {
