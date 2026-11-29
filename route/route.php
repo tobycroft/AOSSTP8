@@ -140,6 +140,7 @@
     \think\facade\Route::any('admin/v3_project', '\app\admin\controller\V3Project@index');
 
     // v3 存储管理（Bucket 自身配置；项目与 Bucket 的一对多关系在「存储项目」维护）
+    \think\facade\Route::any('admin/v3_storage/resetUploadSalt', '\app\admin\controller\V3Storage@resetUploadSalt');
     \think\facade\Route::any('admin/v3_storage/credential_options', '\app\admin\controller\V3Storage@credential_options');
     \think\facade\Route::any('admin/v3_storage', '\app\admin\controller\V3Storage@index');
 

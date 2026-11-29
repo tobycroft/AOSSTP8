@@ -120,6 +120,32 @@ class V3Storage extends CommonController
     }
 
     /**
+     * 一键重置该 Bucket 的上传签名盐值
+     *
+     * 只影响该 Bucket 已签发未过期的上传 key，立即失效；
+     * secret / SDK 信封鉴权与其他 Bucket 均不受影响。
+     */
+    public function resetUploadSalt()
+    {
+        $id = Input::PostInt('id');
+        if (!$id) {
+            Ret::Fail(400, null, '缺少参数[id]');
+        }
+
+        $item = AdminV3StorageModel::findOrEmpty($id);
+        if ($item->isEmpty()) {
+            Ret::Fail(404, null, 'Bucket 不存在');
+        }
+
+        $salt = UploadTokenService::randomSalt();
+        $item->save(['upload_salt' => $salt]);
+        // Bucket 整行缓存必须立即刷新，否则验签仍拿旧 salt
+        ConfigCache::flush();
+
+        Ret::Success(0, ['upload_salt' => $salt], '上传盐值已重置，该 Bucket 所有未过期的上传 key 立即失效');
+    }
+
+    /**
      * 落盘 Path：相对 upload/ 的安全目录段，留空表示回退 Bucket 名称
      */
     private function readPath(string $method): string
