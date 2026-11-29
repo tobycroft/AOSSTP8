@@ -2,6 +2,8 @@
 
 namespace app\admin\utils;
 
+use app\v1\captcha\utils\CaptchaStore;
+
 class Captcha
 {
     public $key;
@@ -55,8 +57,10 @@ class Captcha
             imagettftext($im, $this->fontSize, $angle, $x, $y, $color, $fontttf, $char);
         }
 
-        // 验证码 hash 存入 cookie，替代 session（项目未开启 session 中间件）
-        setcookie($this->cookie_name, $this->hash, [
+        // 服务端保存验证码记录，cookie 只下发随机 ident；校验时原子消费，保证一次性
+        // type 复用表内已有的 text，避免新增枚举值
+        $ident = CaptchaStore::issue('text', (string)$this->hash, 300);
+        setcookie($this->cookie_name, $ident, [
             'expires' => time() + 300,
             'path' => '/',
             'httponly' => true,

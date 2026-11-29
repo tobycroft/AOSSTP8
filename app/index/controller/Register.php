@@ -6,6 +6,7 @@ use app\index\model\InviteCodeModel;
 use app\index\model\LoginLogModel;
 use app\index\model\UserModel;
 use app\index\utils\UserAuth;
+use app\v1\captcha\utils\CaptchaStore;
 use BaseController\CommonController;
 use Input;
 use Ret;
@@ -58,17 +59,25 @@ class Register extends CommonController
             Ret::Fail(400, null, '请输入邀请码，若没有可用邀请码可询问站长是否还有：' . self::CONTACT_URL);
         }
 
-        // 验证验证码（从 cookie 读取 hash）
-        $captchaHash = $_COOKIE['user_captcha'] ?? null;
-        if (empty($captchaHash)) {
+        // cookie 中只有验证码 ident，答案 hash 保存在服务端
+        $captchaIdent = (string)($_COOKIE['user_captcha'] ?? '');
+        if ($captchaIdent === '') {
             Ret::Fail(400, null, '请先获取验证码');
         }
-        $code = mb_strtolower($code, 'UTF-8');
-        if (!password_verify($code, $captchaHash)) {
-            setcookie('user_captcha', '', time() - 3600, '/');
+
+        // 原子消费：并发请求中只有一个能拿到该验证码，避免同一验证码被验证多次
+        $captcha = CaptchaStore::consume($captchaIdent, 'text');
+        setcookie('user_captcha', '', time() - 3600, '/');
+
+        if (empty($captcha)) {
+            Ret::Fail(400, null, '验证码已失效，请重新获取');
+        }
+        if (CaptchaStore::expired($captcha, 300)) {
+            Ret::Fail(400, null, '验证码已过期，请重新获取');
+        }
+        if (!password_verify(mb_strtolower((string)$code, 'UTF-8'), (string)$captcha['hash'])) {
             Ret::Fail(400, null, '验证码错误');
         }
-        setcookie('user_captcha', '', time() - 3600, '/');
 
         $model = new UserModel();
         $user = $model->api_find_username($username);

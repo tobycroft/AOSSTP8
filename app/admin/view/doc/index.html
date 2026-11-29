@@ -359,7 +359,7 @@ curl -s https://upload.tuuz.cc:433/v3/mail/send/custom \
 
         <section class="doc-section" id="doc-portal">
             <h2>门户登录与注册</h2>
-            <p>门户（console）的登录与注册接口位于域名根路径，不使用四段式路由；两者共用验证码图片接口 <code class="inline">GET /captcha/gif</code>（4 位数字，答案 hash 写入 cookie <code class="inline">user_captcha</code>，有效期 300 秒）。</p>
+            <p>门户（console）的登录与注册接口位于域名根路径，不使用四段式路由；两者共用验证码图片接口 <code class="inline">GET /captcha/gif</code>（4 位数字，答案 hash 保存在服务端，cookie <code class="inline">user_captcha</code> 仅下发一次性 ident，校验时原子消费、并发只允许一次成功，有效期 300 秒）。</p>
 
             <h3 id="doc-portal-login">登录验证码策略</h3>
             <p>登录验证码按 IP 自适应：无失败记录时默认不需要验证码；一旦该 IP 登录失败 ≥1 次，在 2 小时窗口内（每次失败重新计时）强制校验验证码；任意一次登录成功立即解除，下次登录恢复免验证码。失败状态存于数据表 <code class="inline">ao_login_fail</code>（每个 IP 一行，登录成功即删除），建表脚本见 <code class="inline">sql/20261116_create_ao_login_fail.sql</code>。</p>

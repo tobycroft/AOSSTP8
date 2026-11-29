@@ -2,7 +2,7 @@
 
 namespace app\v1\captcha\controller;
 
-use app\v1\captcha\model\CaptchaModel;
+use app\v1\captcha\utils\CaptchaStore;
 use app\v2\project\model\ProjectModel;
 use BaseController\CommonController;
 use Input;
@@ -138,12 +138,7 @@ class gif extends CommonController
     {
         $capt = new \app\v1\captcha\utils\GifCaptcha($config);
         $response = $capt->create();
-        CaptchaModel::create([
-            'ident' => $this->ident,
-            'code' => $capt->question,
-            'hash' => $capt->hash,
-            'type' => 'math',
-        ]);
+        CaptchaStore::replace($this->ident, 'math', (string)$capt->question, $capt->hash);
         return $response;
     }
 }

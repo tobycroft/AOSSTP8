@@ -3,7 +3,7 @@
 namespace app\v1\captcha\controller;
 
 use app\v1\captcha\model\CaptchaIpModel;
-use app\v1\captcha\model\CaptchaModel;
+use app\v1\captcha\utils\CaptchaStore;
 
 class auth extends text
 {
@@ -24,22 +24,23 @@ class auth extends text
     }
 
     /**
-     * 校验失败即删除该 ident 的验证码，强制重新获取，避免穷举。
+     * 原子消费验证码后再比对答案：
+     * 并发请求中只有一个能拿到记录，其余直接失败；失败和过期同样已消费，强制重新获取避免穷举。
      */
     private function verify($code, int $ttl): void
     {
-        $capt = CaptchaModel::where("code", $code)->where("ident", $this->ident)->find();
-        if (!$capt) {
-            CaptchaModel::where("ident", $this->ident)->delete();
+        $capt = CaptchaStore::consume($this->ident, 'math');
+        if (empty($capt)) {
             \Ret::Fail(403, null, "验证码错误");
         }
-        if (strtotime((string)$capt["date"]) + $ttl < time()) {
-            CaptchaModel::where("ident", $this->ident)->delete();
+        if (CaptchaStore::expired($capt, $ttl)) {
             \Ret::Fail(403, null, "验证码已经过期啦");
+        }
+        if (!hash_equals((string)$capt["code"], (string)$code)) {
+            \Ret::Fail(403, null, "验证码错误");
         }
 
         CaptchaIpModel::create(["ident" => $this->ident]);
-        CaptchaModel::where("ident", $this->ident)->delete();
         \Ret::Success(0, null, "验证码正确");
     }
 

@@ -6,6 +6,7 @@ use app\index\model\LoginLogModel;
 use app\index\model\UserModel;
 use app\index\utils\LoginGuard;
 use app\index\utils\UserAuth;
+use app\v1\captcha\utils\CaptchaStore;
 use BaseController\CommonController;
 use Input;
 use Ret;
@@ -45,19 +46,30 @@ class Login extends CommonController
         // 登录失败 ≥1 次的 IP 强制校验验证码；无失败记录时不校验
         $needCaptcha = LoginGuard::needCaptcha($ip);
         if ($needCaptcha) {
-            // 验证验证码（从 cookie 读取 hash）
-            $captchaHash = $_COOKIE['user_captcha'] ?? null;
-            if (empty($captchaHash)) {
+            // cookie 中只有验证码 ident，答案 hash 保存在服务端
+            $captchaIdent = (string)($_COOKIE['user_captcha'] ?? '');
+            if ($captchaIdent === '') {
                 LoginLogModel::addLog(0, (string)$username, $ip, 0, '未获取验证码', (string)$password);
                 Ret::Fail(400, ['need_captcha' => true], '请先获取验证码');
             }
-            if (!password_verify(mb_strtolower($code, 'UTF-8'), $captchaHash)) {
-                setcookie('user_captcha', '', time() - 3600, '/');
+
+            // 原子消费：并发请求中只有一个能拿到该验证码，避免同一验证码被验证多次
+            $captcha = CaptchaStore::consume($captchaIdent, 'text');
+            setcookie('user_captcha', '', time() - 3600, '/');
+
+            if (empty($captcha)) {
+                LoginLogModel::addLog(0, (string)$username, $ip, 0, '验证码已失效', (string)$password);
+                Ret::Fail(400, ['need_captcha' => true], '验证码已失效，请重新获取');
+            }
+            if (CaptchaStore::expired($captcha, 300)) {
+                LoginLogModel::addLog(0, (string)$username, $ip, 0, '验证码已过期', (string)$password);
+                Ret::Fail(400, ['need_captcha' => true], '验证码已过期，请重新获取');
+            }
+            if (!password_verify(mb_strtolower((string)$code, 'UTF-8'), (string)$captcha['hash'])) {
                 $fails = LoginGuard::markFail($ip);
                 LoginLogModel::addLog(0, (string)$username, $ip, 0, '验证码错误', (string)$password);
                 Ret::Fail(400, ['need_captcha' => $fails >= 1], '验证码错误');
             }
-            setcookie('user_captcha', '', time() - 3600, '/');
         }
 
         $model = new UserModel();

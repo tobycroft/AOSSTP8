@@ -2,7 +2,7 @@
 
 namespace app\v1\captcha\controller;
 
-use app\v1\captcha\model\CaptchaModel;
+use app\v1\captcha\utils\CaptchaStore;
 use app\v1\captcha\utils\Captcha;
 use app\v2\project\model\ProjectModel;
 use BaseController\CommonController;
@@ -60,12 +60,7 @@ class text extends CommonController
         $sess = new Session($this->app);
         $capt = new Captcha($con, $sess);
         $create = $capt->create();
-        CaptchaModel::create([
-            'ident' => $this->ident,
-            'code' => $capt->question,
-            'hash' => $capt->hash,
-            'type' => 'math',
-        ]);
+        CaptchaStore::replace($this->ident, 'math', (string)$capt->question, $capt->hash);
         return $create;
     }
 
@@ -132,12 +127,7 @@ class text extends CommonController
         $sess = new Session($this->app);
         $capt = new Captcha($con, $sess);
         $create = $capt->create();
-        CaptchaModel::create([
-            'ident' => $this->ident,
-            "code" => $capt->key,
-            "hash" => $capt->hash,
-            "type" => "math",
-        ]);
+        CaptchaStore::replace($this->ident, 'math', (string)$capt->key, $capt->hash);
         return $create;
     }
 
@@ -153,12 +143,7 @@ class text extends CommonController
         $sess = new Session($this->app);
         $capt = new Captcha($con, $sess);
         $create = $capt->create();
-        CaptchaModel::create([
-            "ident" => $this->ident,
-            "code" => $capt->question,
-            "hash" => $capt->hash,
-            "type" => "math",
-        ]);
+        CaptchaStore::replace($this->ident, 'math', (string)$capt->question, $capt->hash);
         return $create;
     }
 }

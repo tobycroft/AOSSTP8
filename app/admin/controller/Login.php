@@ -6,6 +6,7 @@ use app\admin\model\AdminLoginLogModel;
 use app\admin\model\AdminUserModel;
 use app\admin\utils\AdminAuth;
 use app\admin\utils\LoginGuard;
+use app\v1\captcha\utils\CaptchaStore;
 use BaseController\CommonController;
 use Input;
 use Ret;
@@ -38,19 +39,30 @@ class Login extends CommonController
 
         // 风控：同一 IP 或同一账号最近一次尝试为失败时才校验验证码；登录成功则免验证码
         if (LoginGuard::needCaptcha($ip, $username)) {
-            // 验证验证码（从 cookie 读取 hash）
-            $captchaHash = $_COOKIE['admin_captcha'] ?? null;
-            if (empty($captchaHash)) {
+            // cookie 中只有验证码 ident，答案 hash 保存在服务端
+            $captchaIdent = (string)($_COOKIE['admin_captcha'] ?? '');
+            if ($captchaIdent === '') {
                 $this->recordLoginLog($username, $ip, 0, $password, '请输入验证码');
                 Ret::Fail(400, ['need_captcha' => true], '请输入验证码');
             }
+
+            // 原子消费：并发请求中只有一个能拿到该验证码，避免同一验证码被验证多次
+            $captcha = CaptchaStore::consume($captchaIdent, 'text');
+            setcookie('admin_captcha', '', time() - 3600, '/');
+
+            if (empty($captcha)) {
+                $this->recordLoginLog($username, $ip, 0, $password, '验证码已失效');
+                Ret::Fail(400, ['need_captcha' => true], '验证码已失效，请重新获取');
+            }
+            if (CaptchaStore::expired($captcha, 300)) {
+                $this->recordLoginLog($username, $ip, 0, $password, '验证码已过期');
+                Ret::Fail(400, ['need_captcha' => true], '验证码已过期，请重新获取');
+            }
             $code = mb_strtolower((string)$code, 'UTF-8');
-            if (!password_verify($code, $captchaHash)) {
-                setcookie('admin_captcha', '', time() - 3600, '/');
+            if (!password_verify($code, (string)$captcha['hash'])) {
                 $this->recordLoginLog($username, $ip, 0, $password, '验证码错误');
                 Ret::Fail(400, ['need_captcha' => true], '验证码错误');
             }
-            setcookie('admin_captcha', '', time() - 3600, '/');
         }
 
         $model = new AdminUserModel();

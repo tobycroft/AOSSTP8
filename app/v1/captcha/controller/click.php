@@ -2,7 +2,7 @@
 
 namespace app\v1\captcha\controller;
 
-use app\v1\captcha\model\CaptchaModel;
+use app\v1\captcha\utils\CaptchaStore;
 use app\v1\captcha\utils\ClickCaptcha;
 use app\v2\project\model\ProjectModel;
 use BaseController\CommonController;
@@ -44,13 +44,8 @@ class click extends CommonController
         $capt = new ClickCaptcha($config);
         $data = $capt->generate();
 
-        // 将目标位置 JSON 编码后存入 code 字段
-        CaptchaModel::create([
-            'ident' => $this->ident,
-            'code' => json_encode($capt->targets, JSON_UNESCAPED_UNICODE),
-            'hash' => $capt->hash,
-            'type' => 'click',
-        ]);
+        // 将目标位置 JSON 编码后存入 code 字段；覆盖写入保证同一 ident 只有最新记录
+        CaptchaStore::replace($this->ident, 'click', json_encode($capt->targets, JSON_UNESCAPED_UNICODE), $capt->hash);
 
         Ret::Success(0, $data);
     }
@@ -63,7 +58,8 @@ class click extends CommonController
             Ret::Fail(403, null, '参数错误');
         }
 
-        $capt = CaptchaModel::where('ident', $this->ident)->where('type', 'click')->find();
+        // 原子消费：只有抢到记录的请求才能继续校验，避免并发多次验证
+        $capt = CaptchaStore::consume($this->ident, 'click');
         if (!$capt) {
             Ret::Fail(403, null, '验证码不存在');
         }
@@ -75,26 +71,22 @@ class click extends CommonController
 
         $tolerance = 22;
         if (count($clicks) !== count($targets)) {
-            CaptchaModel::where('ident', $this->ident)->delete();
             Ret::Fail(403, null, '点击数量不正确，请重新获取验证码');
         }
 
         foreach ($targets as $i => $target) {
             $click = $clicks[$i] ?? null;
             if ($click === null) {
-                CaptchaModel::where('ident', $this->ident)->delete();
                 Ret::Fail(403, null, '验证失败，请重新获取验证码');
             }
             $dx = (int)$click['x'] - (int)$target['x'];
             $dy = (int)$click['y'] - (int)$target['y'];
             $dist = sqrt($dx * $dx + $dy * $dy);
             if ($dist > $tolerance) {
-                CaptchaModel::where('ident', $this->ident)->delete();
                 Ret::Fail(403, null, '验证失败，请重新获取验证码');
             }
         }
 
-        CaptchaModel::where('ident', $this->ident)->delete();
         Ret::Success(0, null, '验证成功');
     }
 }

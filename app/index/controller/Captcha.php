@@ -2,6 +2,7 @@
 
 namespace app\index\controller;
 
+use app\v1\captcha\utils\CaptchaStore;
 use app\v1\captcha\utils\GifCaptcha;
 use BaseController\CommonController;
 
@@ -22,8 +23,10 @@ class Captcha extends CommonController
         $capt = new GifCaptcha($config);
         $response = $capt->create();
 
-        // 验证码 hash 存入 cookie，供登录/注册校验
-        setcookie('user_captcha', $capt->hash, [
+        // 服务端保存验证码记录，cookie 只下发随机 ident；校验时原子消费，保证一次性
+        // type 复用表内已有的 text，避免新增枚举值
+        $ident = CaptchaStore::issue('text', (string)$capt->hash, 300);
+        setcookie('user_captcha', $ident, [
             'expires' => time() + 300,
             'path' => '/',
             'httponly' => true,
