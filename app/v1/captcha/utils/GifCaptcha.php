@@ -19,6 +19,7 @@ class GifCaptcha
     protected int $frameDelay = 100;
     protected string $renderMode = 'character';
     protected int $columnWidth = 1;
+    protected int $persistenceFrames = 8;
     protected bool $useNoise = true;
     protected bool $useCurve = true;
 
@@ -72,13 +73,16 @@ class GifCaptcha
                 imagettftext($master, $this->fontSize, $angle, $x, $y, $color, $fontttf, $char);
             }
 
-            // 所有帧必须来自同一张底图，否则人眼无法把快速切片还原成完整验证码。
+            // 交错列扫描减少帧数，避免浏览器钳制帧延迟后播放过慢。
             $columnWidth = max(1, $this->columnWidth);
-            for ($x = 0; $x < $this->imageW; $x += $columnWidth) {
-                $width = min($columnWidth, $this->imageW - $x);
+            $frameCount = max(1, min($this->imageW, $this->persistenceFrames));
+            for ($frame = 0; $frame < $frameCount; $frame++) {
                 $im = imagecreate($this->imageW, $this->imageH);
                 imagecolorallocate($im, $this->bg[0], $this->bg[1], $this->bg[2]);
-                imagecopy($im, $master, $x, 0, $x, 0, $width, $this->imageH);
+                for ($x = $frame * $columnWidth; $x < $this->imageW; $x += $frameCount * $columnWidth) {
+                    $width = min($columnWidth, $this->imageW - $x);
+                    imagecopy($im, $master, $x, 0, $x, 0, $width, $this->imageH);
+                }
 
                 ob_start();
                 imagegif($im);
