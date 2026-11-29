@@ -1,0 +1,599 @@
+{extend name="layout/base" /}
+{block name="content"}
+<style>
+.captcha-demo-page { --demo-accent: #1677ff; }
+.demo-hero { display:flex; justify-content:space-between; align-items:flex-start; gap:24px; margin-bottom:20px; padding:22px 24px; background:linear-gradient(135deg, var(--bg-surface), var(--bg-inset)); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow); }
+.demo-hero h2 { color:var(--text-strong); font-size:22px; margin-bottom:8px; }
+.demo-hero p { max-width:760px; color:var(--text-secondary); font-size:14px; line-height:1.8; }
+.demo-hero .hero-actions { display:flex; flex-direction:column; align-items:flex-end; gap:8px; flex-shrink:0; }
+.demo-hero .hero-note { color:var(--text-muted); font-size:12px; }
+.demo-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap:16px; }
+.demo-card { min-width:0; background:var(--bg-surface); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow); overflow:hidden; display:flex; flex-direction:column; }
+.demo-card.featured { border-color:var(--demo-accent); box-shadow:0 0 0 1px var(--demo-accent), var(--shadow); }
+.demo-card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:18px 18px 12px; }
+.demo-card-head h3 { color:var(--text-strong); font-size:16px; margin-bottom:6px; }
+.demo-card-head p { color:var(--text-secondary); font-size:12px; line-height:1.65; }
+.demo-kind { flex-shrink:0; padding:3px 8px; border-radius:4px; background:var(--bg-active); color:var(--primary); font-size:11px; white-space:nowrap; }
+.demo-specs { display:flex; flex-wrap:wrap; gap:6px; padding:0 18px 14px; }
+.demo-specs span { padding:3px 7px; border:1px solid var(--border); border-radius:4px; color:var(--text-muted); background:var(--bg-subtle); font-size:11px; }
+.demo-stage { position:relative; min-height:238px; margin:0 18px; border:1px solid var(--border); border-radius:8px; background-color:var(--bg-inset); background-image:linear-gradient(var(--grid-line) 1px, transparent 1px),linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size:16px 16px; display:flex; align-items:center; justify-content:center; padding:16px; overflow:hidden; }
+.demo-stage .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:8px; background:var(--bg-inset); color:var(--text-muted); font-size:13px; z-index:4; }
+.demo-stage .loading::before { content:''; width:14px; height:14px; border:2px solid var(--border-strong); border-top-color:var(--primary); border-radius:50%; animation:demo-spin .8s linear infinite; }
+.demo-stage .loading[hidden] { display:none; }
+@keyframes demo-spin { to { transform:rotate(360deg); } }
+.demo-image { display:block; width:270px; max-width:100%; height:auto; image-rendering:auto; border-radius:4px; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+.image-demo .demo-stage { min-height:150px; }
+.demo-controls { padding:14px 18px 16px; }
+.input-row { display:flex; gap:8px; }
+.demo-input { flex:1; min-width:0; padding:9px 10px; border:1px solid var(--border-strong); border-radius:5px; background:var(--bg-surface); color:var(--text); font-size:13px; outline:none; }
+.demo-input:focus { border-color:var(--primary); box-shadow:0 0 0 2px var(--bg-active); }
+.demo-input:disabled { opacity:.6; }
+.btn-secondary { background:var(--bg-surface); color:var(--text); border:1px solid var(--border-strong); }
+.btn-secondary:hover { border-color:var(--primary); color:var(--primary); }
+.demo-card .btn:disabled { opacity:.55; cursor:not-allowed; }
+.demo-status { min-height:20px; margin-top:9px; color:var(--text-muted); font-size:12px; line-height:1.6; }
+.demo-status.success { color:var(--badge-success-text); }
+.demo-status.error { color:var(--badge-danger-text); }
+.demo-card-foot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; color:var(--text-muted); font-size:11px; }
+.slide-board { position:relative; width:300px; max-width:100%; user-select:none; touch-action:none; }
+.slide-board img { display:block; width:100%; height:auto; border-radius:4px; }
+.slide-block { position:absolute; z-index:2; max-width:none; pointer-events:none; }
+.slide-track { position:relative; height:40px; margin-top:10px; border:1px solid var(--border-strong); border-radius:5px; background:var(--bg-subtle); overflow:hidden; }
+.slide-track::after { content:'拖动滑块对齐缺口'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:12px; pointer-events:none; }
+.slide-handle { position:absolute; inset:0 auto 0 0; width:40px; display:flex; align-items:center; justify-content:center; background:var(--primary); color:#fff; font-size:18px; cursor:grab; touch-action:none; z-index:2; }
+.slide-handle:active { cursor:grabbing; background:var(--primary-hover); }
+.slide-handle.success { background:var(--badge-success-text); }
+.slide-handle.error { background:var(--badge-danger-text); }
+.click-board { position:relative; width:300px; max-width:100%; cursor:crosshair; user-select:none; }
+.click-board img { display:block; width:100%; height:auto; border-radius:4px; }
+.click-board.verified { cursor:default; }
+.click-marker { position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; display:flex; align-items:center; justify-content:center; border:2px solid #fff; border-radius:50%; background:var(--primary); color:#fff; box-shadow:0 1px 5px rgba(0,0,0,.25); font-size:11px; font-weight:600; pointer-events:none; z-index:2; }
+.click-tip { margin-top:10px; color:var(--text-secondary); text-align:center; font-size:12px; line-height:1.6; }
+.comparison-card { margin-top:20px; padding:20px; background:var(--bg-surface); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow); }
+.comparison-head { display:flex; justify-content:space-between; align-items:baseline; gap:16px; margin-bottom:14px; }
+.comparison-head h3 { color:var(--text-strong); font-size:17px; }
+.comparison-head p { color:var(--text-muted); font-size:12px; }
+.table-scroll { overflow-x:auto; }
+.comparison-card table { min-width:820px; box-shadow:none; border:1px solid var(--border); }
+.comparison-card th, .comparison-card td { padding:11px 13px; font-size:12px; line-height:1.6; vertical-align:top; }
+.comparison-card td:first-child { color:var(--text-strong); font-weight:600; white-space:nowrap; }
+.demo-footnote { margin-top:14px; color:var(--text-muted); font-size:12px; line-height:1.8; }
+@media (max-width: 760px) {
+    .main { padding:16px; }
+    .demo-hero { flex-direction:column; padding:18px; }
+    .demo-hero .hero-actions { align-items:flex-start; }
+    .demo-stage { margin:0 12px; padding:12px; }
+    .demo-card-head, .demo-controls { padding-left:14px; padding-right:14px; }
+    .demo-specs { padding-left:14px; padding-right:14px; }
+    .comparison-card { padding:14px; }
+}
+</style>
+<div class="captcha-demo-page">
+    <section class="demo-hero">
+        <div>
+            <h2>验证码效果演示</h2>
+            <p>在这里直接体验静态图片、逐字符 GIF、逐列视觉残留 GIF、滑块和中文点选。所有样例均由项目现有生成器实时创建，可刷新、可验证。</p>
+        </div>
+        <div class="hero-actions">
+            <button class="btn btn-primary" id="refreshAll" type="button">刷新全部 Demo</button>
+            <span class="hero-note" id="refreshStatus" aria-live="polite">演示数据仅保存在当前会话</span>
+        </div>
+    </section>
+
+    <div class="demo-grid">
+        <section class="demo-card image-demo" data-demo="static_text">
+            <div class="demo-card-head">
+                <div><h3>静态字符验证码</h3><p>一张完整 PNG，字符与干扰点同时出现。</p></div>
+                <span class="demo-kind">静态图片</span>
+            </div>
+            <div class="demo-specs"><span>4 位字符</span><span>1 张 PNG</span><span>截图完整</span></div>
+            <div class="demo-stage"><div class="loading">正在生成</div><img class="demo-image" alt="静态字符验证码" hidden></div>
+            <div class="demo-controls">
+                <div class="input-row"><input class="demo-input" type="text" maxlength="16" autocomplete="off" aria-label="静态字符验证码答案" placeholder="输入图中字符"><button class="btn btn-primary verify-image" type="button">验证</button></div>
+                <div class="demo-status" aria-live="polite">输入图中字符，忽略大小写</div>
+                <div class="demo-card-foot"><span>适合作为基础识别对照</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+
+        <section class="demo-card image-demo" data-demo="static_math">
+            <div class="demo-card-head">
+                <div><h3>静态算术验证码</h3><p>展示加法算式，需要理解内容后计算结果。</p></div>
+                <span class="demo-kind">静态图片</span>
+            </div>
+            <div class="demo-specs"><span>加法运算</span><span>1 张 PNG</span><span>语义识别</span></div>
+            <div class="demo-stage"><div class="loading">正在生成</div><img class="demo-image" alt="静态算术验证码" hidden></div>
+            <div class="demo-controls">
+                <div class="input-row"><input class="demo-input" type="text" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="算术验证码答案" placeholder="输入计算结果"><button class="btn btn-primary verify-image" type="button">验证</button></div>
+                <div class="demo-status" aria-live="polite">计算图中的加法结果</div>
+                <div class="demo-card-foot"><span>增加 OCR 后的语义处理成本</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+
+        <section class="demo-card image-demo" data-demo="static_chinese">
+            <div class="demo-card-head">
+                <div><h3>静态中文验证码</h3><p>使用中文字体与中文干扰曲线生成。</p></div>
+                <span class="demo-kind">静态图片</span>
+            </div>
+            <div class="demo-specs"><span>2 个汉字</span><span>1 张 PNG</span><span>中文识别</span></div>
+            <div class="demo-stage"><div class="loading">正在生成</div><img class="demo-image" alt="静态中文验证码" hidden></div>
+            <div class="demo-controls">
+                <div class="input-row"><input class="demo-input" type="text" maxlength="8" autocomplete="off" aria-label="中文验证码答案" placeholder="输入图中汉字"><button class="btn btn-primary verify-image" type="button">验证</button></div>
+                <div class="demo-status" aria-live="polite">按顺序输入两个汉字</div>
+                <div class="demo-card-foot"><span>依赖服务端中文字体</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+
+        <section class="demo-card image-demo" data-demo="gif_character">
+            <div class="demo-card-head">
+                <div><h3>逐字符 GIF</h3><p>每帧只绘制一个字符，依次循环出现。</p></div>
+                <span class="demo-kind">逐字符动画</span>
+            </div>
+            <div class="demo-specs"><span>4 帧</span><span>每帧 100cs</span><span>截图缺字符</span></div>
+            <div class="demo-stage"><div class="loading">正在生成</div><img class="demo-image" alt="逐字符 GIF 验证码" hidden></div>
+            <div class="demo-controls">
+                <div class="input-row"><input class="demo-input" type="text" maxlength="16" autocomplete="off" aria-label="逐字符 GIF 验证码答案" placeholder="输入完整字符"><button class="btn btn-primary verify-image" type="button">验证</button></div>
+                <div class="demo-status" aria-live="polite">观察完整循环后输入四个字符</div>
+                <div class="demo-card-foot"><span>单帧无法得到完整答案</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+
+        <section class="demo-card image-demo" data-demo="gif_fast">
+            <div class="demo-card-head">
+                <div><h3>快速逐字符 GIF</h3><p>保持逐字符形态，将单帧停留时间减半。</p></div>
+                <span class="demo-kind">快速动画</span>
+            </div>
+            <div class="demo-specs"><span>4 帧</span><span>每帧 50cs</span><span>更快轮播</span></div>
+            <div class="demo-stage"><div class="loading">正在生成</div><img class="demo-image" alt="快速逐字符 GIF 验证码" hidden></div>
+            <div class="demo-controls">
+                <div class="input-row"><input class="demo-input" type="text" maxlength="16" autocomplete="off" aria-label="快速 GIF 验证码答案" placeholder="输入完整字符"><button class="btn btn-primary verify-image" type="button">验证</button></div>
+                <div class="demo-status" aria-live="polite">与逐字符 GIF 对比播放节奏</div>
+                <div class="demo-card-foot"><span>缩短截图可读时间</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+
+        <section class="demo-card image-demo featured" data-demo="gif_persistence">
+            <div class="demo-card-head">
+                <div><h3>逐列视觉残留 GIF</h3><p>同一张完整底图切成 1 像素列，从左到右高速扫描。</p></div>
+                <span class="demo-kind">视觉残留</span>
+            </div>
+            <div class="demo-specs"><span>180 帧</span><span>每帧 1cs</span><span>截图仅一列</span></div>
+            <div class="demo-stage"><div class="loading">正在生成</div><img class="demo-image" alt="逐列视觉残留 GIF 验证码" hidden></div>
+            <div class="demo-controls">
+                <div class="input-row"><input class="demo-input" type="text" maxlength="16" autocomplete="off" aria-label="视觉残留验证码答案" placeholder="输入还原后的字符"><button class="btn btn-primary verify-image" type="button">验证</button></div>
+                <div class="demo-status" aria-live="polite">人眼拼接完整图案，截图只保留局部列</div>
+                <div class="demo-card-foot"><span>当前门户与后台登录使用</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+
+        <section class="demo-card" data-demo="slide">
+            <div class="demo-card-head">
+                <div><h3>滑块拼图</h3><p>拖动滑块，将拼图块移动到背景缺口。</p></div>
+                <span class="demo-kind">行为交互</span>
+            </div>
+            <div class="demo-specs"><span>300 × 150</span><span>40px 拼图</span><span>容差 4px</span></div>
+            <div class="demo-stage">
+                <div class="loading">正在生成</div>
+                <div class="slide-board" hidden>
+                    <img class="slide-bg" alt="滑块验证码背景">
+                    <img class="slide-block" alt="滑块拼图块">
+                    <div class="slide-track"><div class="slide-handle" role="slider" tabindex="0" aria-label="拖动滑块" aria-valuemin="0" aria-valuemax="260" aria-valuenow="0">↔</div></div>
+                </div>
+            </div>
+            <div class="demo-controls">
+                <div class="demo-status" aria-live="polite">按住滑块并拖动到缺口位置</div>
+                <div class="demo-card-foot"><span>鼠标与触摸均可操作</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+
+        <section class="demo-card" data-demo="click">
+            <div class="demo-card-head">
+                <div><h3>中文点选</h3><p>按照提示顺序，依次点击图中的目标汉字。</p></div>
+                <span class="demo-kind">行为交互</span>
+            </div>
+            <div class="demo-specs"><span>300 × 200</span><span>2–3 个目标</span><span>顺序校验</span></div>
+            <div class="demo-stage">
+                <div class="loading">正在生成</div>
+                <div class="click-board" hidden><img class="click-bg" alt="中文点选验证码"></div>
+                <div class="click-tip" hidden></div>
+            </div>
+            <div class="demo-controls">
+                <div class="demo-status" aria-live="polite">点击图中的目标文字</div>
+                <div class="demo-card-foot"><span>按提示顺序完成验证</span><button class="btn btn-sm btn-secondary refresh-demo" type="button">刷新</button></div>
+            </div>
+        </section>
+    </div>
+
+    <section class="comparison-card">
+        <div class="comparison-head"><h3>类型差异对照</h3><p>帧数与耗时为一次完整循环的近似值</p></div>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>类型</th><th>用户操作</th><th>呈现方式</th><th>截图表现</th><th>主要区别</th></tr></thead>
+                <tbody>
+                    <tr><td>静态字符 / 算术 / 中文</td><td>输入文字或计算结果</td><td>单张 PNG</td><td>内容完整</td><td>实现简单，适合作为识别基线；中文还依赖字体环境。</td></tr>
+                    <tr><td>逐字符 GIF</td><td>观察循环后输入</td><td>4 帧，每帧 100cs</td><td>通常只看到部分字符</td><td>用时间拆分答案，但每一帧仍保留较完整的字符形状。</td></tr>
+                    <tr><td>快速逐字符 GIF</td><td>观察循环后输入</td><td>4 帧，每帧 50cs</td><td>可读窗口更短</td><td>与逐字符 GIF 机制相同，只提高播放速度。</td></tr>
+                    <tr><td>逐列视觉残留 GIF</td><td>用视觉暂留还原后输入</td><td>180 帧，每帧 1cs</td><td>只有极窄局部列</td><td>所有帧来自同一底图，按空间列扫描；对人眼友好，对单帧截图不友好。</td></tr>
+                    <tr><td>滑块拼图</td><td>拖动并对齐缺口</td><td>背景图 + 可移动拼图块</td><td>不依赖动态截图</td><td>将验证转为连续坐标操作，需处理鼠标、触摸和缩放。</td></tr>
+                    <tr><td>中文点选</td><td>按顺序点击目标</td><td>汉字图片 + 点击序列</td><td>不依赖动态截图</td><td>同时考察文字识别、目标定位和点击顺序。</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="demo-footnote">说明：数字、字母等 GIF 入口主要是字符集差异，演示页保留最能体现机制差异的样例。演示挑战 5 分钟过期、验证后立即失效，不会写入 ao_captcha，也不会出现在“验证码展示”列表中。</div>
+    </section>
+</div>
+{/block}
+{block name="script"}
+{literal}
+<script>
+(function () {
+    'use strict';
+
+    var states = {};
+    var refreshAllButton = document.getElementById('refreshAll');
+    var refreshStatus = document.getElementById('refreshStatus');
+
+    function card(type) {
+        return document.querySelector('[data-demo="' + type + '"]');
+    }
+
+    function setStatus(type, message, status) {
+        var el = card(type).querySelector('.demo-status');
+        el.textContent = message;
+        el.className = 'demo-status' + (status ? ' ' + status : '');
+    }
+
+    function setLoading(type, loading) {
+        var el = card(type).querySelector('.loading');
+        el.hidden = !loading;
+        if (loading) {
+            el.textContent = '正在生成';
+        }
+    }
+
+    function setControls(type, disabled) {
+        card(type).querySelectorAll('button, input').forEach(function (el) {
+            el.disabled = disabled;
+        });
+    }
+
+    function headers(json) {
+        var result = {};
+        var token = null;
+        try { token = localStorage.getItem('admin_token'); } catch (e) {}
+        if (token) result['admin-token'] = token;
+        if (json) result['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+        return result;
+    }
+
+    async function readJson(response) {
+        var text = await response.text();
+        var data = null;
+        try { data = JSON.parse(text); } catch (e) {}
+        if (data && data.code === -1) {
+            window.location.href = '/admin/login';
+            throw new Error('登录已失效');
+        }
+        if (!response.ok || !data) throw new Error('请求失败，请稍后重试');
+        return data;
+    }
+
+    async function generate(type) {
+        var response = await fetch('/admin/captcha_demo/generate?type=' + encodeURIComponent(type) + '&t=' + Date.now(), {
+            headers: headers(false),
+            cache: 'no-store',
+            credentials: 'same-origin'
+        });
+        if (!response.ok) {
+            await readJson(response);
+            throw new Error('生成失败');
+        }
+        return response;
+    }
+
+    async function loadImage(type) {
+        var el = card(type);
+        var image = el.querySelector('.demo-image');
+        var input = el.querySelector('.demo-input');
+        var verify = el.querySelector('.verify-image');
+        if (states[type] && states[type].url) URL.revokeObjectURL(states[type].url);
+        states[type] = {};
+        image.hidden = true;
+        input.value = '';
+        input.disabled = true;
+        verify.disabled = true;
+        setLoading(type, true);
+        setStatus(type, '正在生成验证码…');
+
+        try {
+            var response = await generate(type);
+            var id = response.headers.get('X-Captcha-Demo-Id');
+            var blob = await response.blob();
+            if (!id || !blob.type.startsWith('image/')) throw new Error('验证码生成失败');
+            var url = URL.createObjectURL(blob);
+            states[type] = { id: id, url: url };
+            await new Promise(function (resolve, reject) {
+                image.onload = resolve;
+                image.onerror = reject;
+                image.src = url;
+            });
+            image.hidden = false;
+            input.disabled = false;
+            verify.disabled = false;
+            setStatus(type, type === 'static_math' ? '计算图中的加法结果' : '请输入图中内容完成验证');
+        } catch (error) {
+            setStatus(type, error.message || '验证码生成失败', 'error');
+        } finally {
+            setLoading(type, false);
+        }
+    }
+
+    async function verifyImage(type) {
+        var state = states[type];
+        var input = card(type).querySelector('.demo-input');
+        if (!state || !state.id) return;
+        var value = input.value.trim();
+        if (!value) {
+            setStatus(type, '请先输入答案', 'error');
+            input.focus();
+            return;
+        }
+        setControls(type, true);
+        setStatus(type, '正在验证…');
+        try {
+            var response = await fetch('/admin/captcha_demo/check', {
+                method: 'POST',
+                headers: headers(true),
+                credentials: 'same-origin',
+                body: new URLSearchParams({ id: state.id, type: type, value: value }).toString()
+            });
+            var data = await readJson(response);
+            if (data.code !== 0) throw new Error(data.echo || '验证失败');
+            state.id = '';
+            setStatus(type, '验证成功，点击刷新可继续体验', 'success');
+        } catch (error) {
+            state.id = '';
+            setStatus(type, error.message || '验证失败，请刷新后重试', 'error');
+        } finally {
+            setControls(type, false);
+        }
+    }
+
+    function setSlidePosition(type, logicalX) {
+        var el = card(type);
+        var state = states[type];
+        var track = el.querySelector('.slide-track');
+        var handle = el.querySelector('.slide-handle');
+        var block = el.querySelector('.slide-block');
+        var maxLeft = Math.max(0, track.clientWidth - handle.offsetWidth);
+        var left = logicalX < 0 ? 0 : Math.min(maxLeft, logicalX / (state.data.bg_width - state.data.block_size) * maxLeft);
+        handle.style.left = left + 'px';
+        handle.setAttribute('aria-valuenow', String(Math.round(logicalX)));
+        var shownX = maxLeft > 0 ? left / maxLeft * (state.data.bg_width - state.data.block_size) : 0;
+        block.style.left = ((shownX - state.data.pad_left) / state.data.bg_width * 100) + '%';
+    }
+
+    async function checkSlide(type) {
+        var el = card(type);
+        var state = states[type];
+        if (!state || !state.id) return;
+        var track = el.querySelector('.slide-track');
+        var handle = el.querySelector('.slide-handle');
+        var maxLeft = Math.max(1, track.clientWidth - handle.offsetWidth);
+        var logicalX = Math.round(parseFloat(handle.style.left || 0) / maxLeft * (state.data.bg_width - state.data.block_size));
+        setStatus(type, '正在验证…');
+        try {
+            var response = await fetch('/admin/captcha_demo/check', {
+                method: 'POST',
+                headers: headers(true),
+                credentials: 'same-origin',
+                body: new URLSearchParams({ id: state.id, type: type, value: logicalX }).toString()
+            });
+            var data = await readJson(response);
+            state.id = '';
+            if (data.code !== 0) throw new Error(data.echo || '验证失败');
+            handle.classList.add('success');
+            setStatus(type, '验证成功，点击刷新可继续体验', 'success');
+        } catch (error) {
+            state.id = '';
+            handle.classList.add('error');
+            setStatus(type, error.message || '验证失败，请刷新后重试', 'error');
+        }
+    }
+
+    function bindSlide(type) {
+        var el = card(type);
+        var handle = el.querySelector('.slide-handle');
+        var dragging = false;
+
+        handle.addEventListener('pointerdown', function (event) {
+            if (!states[type] || !states[type].id) return;
+            dragging = true;
+            handle.setPointerCapture(event.pointerId);
+            event.preventDefault();
+        });
+        handle.addEventListener('pointermove', function (event) {
+            if (!dragging || !states[type]) return;
+            var state = states[type];
+            var track = el.querySelector('.slide-track');
+            var rect = track.getBoundingClientRect();
+            var maxLeft = Math.max(0, rect.width - handle.offsetWidth);
+            var left = Math.max(0, Math.min(maxLeft, event.clientX - rect.left - handle.offsetWidth / 2));
+            var logicalX = maxLeft > 0 ? left / maxLeft * (state.data.bg_width - state.data.block_size) : 0;
+            setSlidePosition(type, logicalX);
+        });
+        handle.addEventListener('pointerup', function (event) {
+            if (!dragging) return;
+            dragging = false;
+            if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+            checkSlide(type);
+        });
+        handle.addEventListener('pointercancel', function () { dragging = false; });
+        handle.addEventListener('keydown', function (event) {
+            if (!states[type] || !states[type].id) return;
+            var current = Number(handle.getAttribute('aria-valuenow') || 0);
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                setSlidePosition(type, Math.max(0, Math.min(260, current + (event.key === 'ArrowRight' ? 5 : -5))));
+            } else if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                checkSlide(type);
+            }
+        });
+    }
+
+    async function loadSlide(type) {
+        var el = card(type);
+        var board = el.querySelector('.slide-board');
+        var bg = el.querySelector('.slide-bg');
+        var block = el.querySelector('.slide-block');
+        var handle = el.querySelector('.slide-handle');
+        states[type] = {};
+        board.hidden = true;
+        handle.classList.remove('success', 'error');
+        setLoading(type, true);
+        setStatus(type, '正在生成滑块验证码…');
+        try {
+            var response = await generate(type);
+            var id = response.headers.get('X-Captcha-Demo-Id');
+            var result = await readJson(response);
+            if (!id || result.code !== 0) throw new Error(result.echo || '验证码生成失败');
+            var data = result.data;
+            data.pad_top = data.pad_top || 0;
+            data.pad_left = data.pad_left || 0;
+            data.block_width = data.block_width || data.block_size;
+            data.block_height = data.block_height || data.block_size;
+            states[type] = { id: id, data: data };
+            bg.src = data.bg;
+            block.width = data.block_width;
+            block.height = data.block_height;
+            block.style.width = (data.block_width / data.bg_width * 100) + '%';
+            block.style.height = (data.block_height / data.bg_height * 100) + '%';
+            block.style.top = ((data.y - data.pad_top) / data.bg_height * 100) + '%';
+            block.src = data.block;
+            setSlidePosition(type, 0);
+            board.hidden = false;
+            setStatus(type, '按住滑块并拖动到缺口位置');
+        } catch (error) {
+            setStatus(type, error.message || '验证码生成失败', 'error');
+        } finally {
+            setLoading(type, false);
+        }
+    }
+
+    function clearClickMarkers(type) {
+        card(type).querySelectorAll('.click-marker').forEach(function (el) { el.remove(); });
+    }
+
+    async function checkClick(type) {
+        var state = states[type];
+        if (!state || !state.id || state.checking) return;
+        state.checking = true;
+        setStatus(type, '正在验证…');
+        try {
+            var response = await fetch('/admin/captcha_demo/check', {
+                method: 'POST',
+                headers: headers(true),
+                credentials: 'same-origin',
+                body: new URLSearchParams({ id: state.id, type: type, clicks: JSON.stringify(state.clicks) }).toString()
+            });
+            var data = await readJson(response);
+            state.id = '';
+            if (data.code !== 0) throw new Error(data.echo || '验证失败');
+            card(type).querySelector('.click-board').classList.add('verified');
+            setStatus(type, '验证成功，点击刷新可继续体验', 'success');
+        } catch (error) {
+            state.id = '';
+            setStatus(type, error.message || '验证失败，请刷新后重试', 'error');
+        } finally {
+            state.checking = false;
+        }
+    }
+
+    function bindClick(type) {
+        var board = card(type).querySelector('.click-board');
+        board.addEventListener('click', function (event) {
+            var state = states[type];
+            if (!state || !state.id || state.checking) return;
+            var rect = board.getBoundingClientRect();
+            var x = Math.round((event.clientX - rect.left) / rect.width * state.data.bg_width);
+            var y = Math.round((event.clientY - rect.top) / rect.height * state.data.bg_height);
+            if (x < 0 || x > state.data.bg_width || y < 0 || y > state.data.bg_height) return;
+            if (state.clicks.length >= state.data.targets_count) return;
+            state.clicks.push({ x: x, y: y });
+            var marker = document.createElement('span');
+            marker.className = 'click-marker';
+            marker.style.left = (x / state.data.bg_width * 100) + '%';
+            marker.style.top = (y / state.data.bg_height * 100) + '%';
+            marker.textContent = String(state.clicks.length);
+            board.appendChild(marker);
+            var remaining = state.data.targets_count - state.clicks.length;
+            setStatus(type, remaining > 0 ? '还需点击 ' + remaining + ' 个目标' : '正在验证…');
+            if (remaining === 0) checkClick(type);
+        });
+    }
+
+    async function loadClick(type) {
+        var el = card(type);
+        var board = el.querySelector('.click-board');
+        var image = el.querySelector('.click-bg');
+        var tip = el.querySelector('.click-tip');
+        states[type] = {};
+        clearClickMarkers(type);
+        board.hidden = true;
+        board.classList.remove('verified');
+        tip.hidden = true;
+        setLoading(type, true);
+        setStatus(type, '正在生成点选验证码…');
+        try {
+            var response = await generate(type);
+            var id = response.headers.get('X-Captcha-Demo-Id');
+            var result = await readJson(response);
+            if (!id || result.code !== 0) throw new Error(result.echo || '验证码生成失败');
+            states[type] = { id: id, data: result.data, clicks: [], checking: false };
+            image.src = result.data.bg;
+            tip.textContent = result.data.tip;
+            board.hidden = false;
+            tip.hidden = false;
+            setStatus(type, '请按提示顺序点击 ' + result.data.targets_count + ' 个目标');
+        } catch (error) {
+            setStatus(type, error.message || '验证码生成失败', 'error');
+        } finally {
+            setLoading(type, false);
+        }
+    }
+
+    async function loadDemo(type) {
+        if (card(type).classList.contains('image-demo')) return loadImage(type);
+        if (type === 'slide') return loadSlide(type);
+        return loadClick(type);
+    }
+
+    async function refreshAll() {
+        refreshAllButton.disabled = true;
+        refreshStatus.textContent = '正在依次生成全部 Demo…';
+        var types = Array.from(document.querySelectorAll('[data-demo]')).map(function (el) { return el.dataset.demo; });
+        for (var i = 0; i < types.length; i++) {
+            refreshStatus.textContent = '正在刷新 ' + (i + 1) + ' / ' + types.length;
+            await loadDemo(types[i]);
+        }
+        refreshAllButton.disabled = false;
+        refreshStatus.textContent = '全部 Demo 已刷新';
+    }
+
+    document.querySelectorAll('[data-demo]').forEach(function (el) {
+        var type = el.dataset.demo;
+        el.querySelector('.refresh-demo').addEventListener('click', function () { loadDemo(type); });
+        var verify = el.querySelector('.verify-image');
+        if (verify) verify.addEventListener('click', function () { verifyImage(type); });
+        var input = el.querySelector('.demo-input');
+        if (input) input.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') verifyImage(type);
+        });
+    });
+    bindSlide('slide');
+    bindClick('click');
+    refreshAll();
+})();
+</script>
+{/literal}
+{/block}

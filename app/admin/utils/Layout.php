@@ -47,6 +47,7 @@ class Layout
             'title' => '验证码管理',
             'items' => [
                 'captcha_gallery' => ['label' => '验证码展示', 'url' => '/admin/captcha_gallery'],
+                'captcha_demo' => ['label' => '效果演示', 'url' => '/admin/captcha_demo'],
             ],
         ],
         'storage' => [

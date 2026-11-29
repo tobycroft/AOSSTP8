@@ -356,7 +356,7 @@ class push extends CommonController
                         break;
                 }
             }
-            $this->writeRequestLog(true, 'total:' . count($data) . ',fail:' . count($status));
+            $this->writeRequestLog(true, '成功');
             Ret::Success(0, $rets, 'total:' . count($data) . ',fail:' . count($status));
         } else {
             $this->writeRequestLog(false, '未找到项目: ' . $tag);
@@ -434,7 +434,7 @@ class push extends CommonController
                         break;
                 }
             }
-            $this->writeRequestLog(true, 'total:' . count($data) . ',fail:' . count($status));
+            $this->writeRequestLog(true, '成功');
             Ret::Success(0, $rets, 'total:' . count($data) . ',fail:' . count($status));
         } else {
             $this->writeRequestLog(false, '未找到项目: ' . $payload['repository']['name']);

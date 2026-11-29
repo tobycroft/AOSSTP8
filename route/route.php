@@ -49,6 +49,9 @@
     \think\facade\Route::any('', '\app\admin\controller\Index@index');
     \think\facade\Route::any('admin/captcha/gif', '\app\admin\controller\Captcha@gif');
     \think\facade\Route::any('admin/captcha_gallery', '\app\admin\controller\CaptchaGallery@index');
+    \think\facade\Route::any('admin/captcha_demo/generate', '\app\admin\controller\CaptchaDemo@generate');
+    \think\facade\Route::any('admin/captcha_demo/check', '\app\admin\controller\CaptchaDemo@check');
+    \think\facade\Route::any('admin/captcha_demo', '\app\admin\controller\CaptchaDemo@index');
     \think\facade\Route::any('admin/login/index', '\app\admin\controller\Login@index');
     \think\facade\Route::any('admin/login', '\app\admin\controller\Index@index');
     \think\facade\Route::any('admin/login/logout', '\app\admin\controller\Login@logout');
