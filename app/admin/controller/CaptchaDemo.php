@@ -212,7 +212,7 @@ class CaptchaDemo extends CommonController
         ];
         if ($type === 'gif_persistence') {
             $config['renderMode'] = 'persistence';
-            $config['columnWidth'] = 1;
+            $config['columnWidth'] = 6;
             $config['frameDelay'] = 3;
         }
 

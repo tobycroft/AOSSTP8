@@ -138,7 +138,7 @@ class gif extends CommonController
     {
         if (Input::Post('mode') === 'persistence') {
             $config['renderMode'] = 'persistence';
-            $config['columnWidth'] = 1;
+            $config['columnWidth'] = 6;
             $config['frameDelay'] = 3;
         }
 

@@ -23,7 +23,7 @@ class Captcha extends CommonController
             'useNoise' => true,
             'bg' => [243, 251, 254],
             'renderMode' => 'persistence',
-            'columnWidth' => 1,
+            'columnWidth' => 6,
             'frameDelay' => 3,
         ];
 

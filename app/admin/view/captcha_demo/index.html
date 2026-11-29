@@ -153,10 +153,10 @@
 
         <section class="demo-card image-demo featured" data-demo="gif_persistence">
             <div class="demo-card-head">
-                <div><h3>逐列视觉残留 GIF</h3><p>同一张完整底图切成 1 像素列，分成 30 组连续扫描，并保留渐隐拖尾。</p></div>
+                <div><h3>逐列视觉残留 GIF</h3><p>同一张完整底图切成 6px 竖条，每帧交错显示 4 条，快速循环还原。</p></div>
                 <span class="demo-kind">视觉残留</span>
             </div>
-            <div class="demo-specs"><span>30 帧</span><span>每帧 3cs</span><span>约 0.9 秒</span></div>
+            <div class="demo-specs"><span>8 帧</span><span>每帧 4 条</span><span>约 0.24 秒</span></div>
             <div class="demo-stage"><div class="loading">正在生成</div><img class="demo-image" alt="逐列视觉残留 GIF 验证码" hidden></div>
             <div class="demo-controls">
                 <div class="input-row"><input class="demo-input" type="text" maxlength="16" autocomplete="off" aria-label="视觉残留验证码答案" placeholder="输入还原后的字符"><button class="btn btn-primary verify-image" type="button">验证</button></div>
@@ -212,7 +212,7 @@
                     <tr><td>静态字符 / 算术 / 中文</td><td>输入文字或计算结果</td><td>单张 PNG</td><td>内容完整</td><td>实现简单，适合作为识别基线；中文还依赖字体环境。</td></tr>
                     <tr><td>逐字符 GIF</td><td>观察循环后输入</td><td>4 帧，每帧 100cs</td><td>通常只看到部分字符</td><td>用时间拆分答案，但每一帧仍保留较完整的字符形状。</td></tr>
                     <tr><td>快速逐字符 GIF</td><td>观察循环后输入</td><td>4 帧，每帧 50cs</td><td>可读窗口更短</td><td>与逐字符 GIF 机制相同，只提高播放速度。</td></tr>
-                    <tr><td>逐列视觉残留 GIF</td><td>用视觉暂留还原后输入</td><td>30 帧，每帧 3cs</td><td>只有局部连续列</td><td>所有帧来自同一底图，按空间列连续分组扫描，并保留前两组渐隐拖尾；约 0.9 秒一轮，对人眼友好，对单帧截图不友好。</td></tr>
+                    <tr><td>逐列视觉残留 GIF</td><td>用视觉暂留还原后输入</td><td>8 帧，每帧 4 条</td><td>仅有 4 条 6px 局部竖条</td><td>所有帧来自同一底图，每条竖条固定 6px，在 8 帧间交错覆盖；约 0.24 秒一轮，对人眼友好，对单帧截图不友好。</td></tr>
                     <tr><td>滑块拼图</td><td>拖动并对齐缺口</td><td>背景图 + 可移动拼图块</td><td>不依赖动态截图</td><td>将验证转为连续坐标操作，需处理鼠标、触摸和缩放。</td></tr>
                     <tr><td>中文点选</td><td>按顺序点击目标</td><td>汉字图片 + 点击序列</td><td>不依赖动态截图</td><td>同时考察文字识别、目标定位和点击顺序。</td></tr>
                 </tbody>
