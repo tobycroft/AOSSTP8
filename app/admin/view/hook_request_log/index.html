@@ -1,0 +1,75 @@
+{extend name="layout/base" /}
+{block name="content"}
+<div class="toolbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+        <h2>Hook请求日志</h2>
+        <div class="search-box">
+            <input type="text" id="searchTag" placeholder="输入 Tag 搜索" value="{$tag}" style="padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 4px; width: 200px; outline: none;" onkeydown="if(event.key==='Enter')doSearch()">
+            <select id="limitSelect" onchange="doSearch()" style="padding: 8px 8px; margin-left: 8px; border: 1px solid #d9d9d9; border-radius: 4px; outline: none;">
+                <option value="">每页行数</option>
+                {foreach $limitOptions as $opt}
+                <option value="{$opt}" {if $opt==$limit}selected{/if}>{$opt}</option>
+                {/foreach}
+            </select>
+            <button class="btn btn-primary" onclick="doSearch()" style="margin-left: 8px;">搜索</button>
+        </div>
+    </div>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Tag</th>
+            <th>来源IP</th>
+            <th>方法</th>
+            <th>路径</th>
+            <th>状态</th>
+            <th>原因</th>
+            <th>创建时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        {foreach $list as $item}
+        <tr>
+            <td>{$item.id}</td>
+            <td>{$item.tag}</td>
+            <td style="font-family:monospace;font-size:12px;">{$item.ip}</td>
+            <td>{$item.method}</td>
+            <td style="font-family:monospace;font-size:12px;">{$item.path}</td>
+            <td><span class="status-badge" style="background:{if $item.success==1}#f6ffed{else/}#fff2f0{/if};color:{if $item.success==1}#52c41a{else/}#ff4d4f{/if};border:1px solid {if $item.success==1}#b7eb8f{else/}#ffccc7{/if};">{if $item.success==1}成功{else/}失败{/if}</span></td>
+            <td style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="{$item.reason_attr}" onmouseenter="showTooltip(this)" onmouseleave="hideTooltip(this)" data-reason="{$item.reason_attr}">{$item.reason_short}</td>
+            <td>{$item.date}</td>
+        </tr>
+        {/foreach}
+    </tbody>
+</table>
+{$pagination|raw}
+<div id="tooltipBox" style="display:none;position:fixed;background:rgba(0, 0, 0, 0.85);color:#fff;padding:8px 12px;border-radius:4px;font-size:12px;white-space:pre-wrap;word-break:break-word;max-width:500px;z-index:9999;box-shadow:0 2px 8px rgba(0,0,0,0.15);"></div>
+{/block}
+{block name="script"}
+{literal}
+<script>
+function doSearch() {
+    var tag = document.getElementById('searchTag').value;
+    var limit = document.getElementById('limitSelect').value;
+    var url = '/admin/hook_request_log?page=1';
+    if (tag) url += '&tag=' + encodeURIComponent(tag);
+    if (limit) url += '&limit=' + limit;
+    window.location.href = url;
+}
+var tooltipBox = document.getElementById('tooltipBox');
+function showTooltip(el) {
+    var content = el.getAttribute('data-reason');
+    if (!content) return;
+    var rect = el.getBoundingClientRect();
+    tooltipBox.style.display = 'block';
+    tooltipBox.style.left = rect.left + 'px';
+    tooltipBox.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
+    tooltipBox.textContent = content;
+}
+function hideTooltip() {
+    tooltipBox.style.display = 'none';
+}
+</script>
+{/literal}
+{/block}

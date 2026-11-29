@@ -98,6 +98,7 @@
     \think\facade\Route::any('admin/project', '\app\admin\controller\Project@index');
     \think\facade\Route::any('admin/hook', '\app\admin\controller\Hook@index');
     \think\facade\Route::any('admin/hook_log', '\app\admin\controller\HookLog@index');
+    \think\facade\Route::any('admin/hook_request_log', '\app\admin\controller\HookRequestLog@index');
     \think\facade\Route::any('admin/excel', '\app\admin\controller\Excel@index');
     \think\facade\Route::any('admin/doc', '\app\admin\controller\Doc@index');
 
