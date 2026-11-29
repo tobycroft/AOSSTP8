@@ -16,7 +16,8 @@ use think\facade\Request;
  *
  * 安全边界（2026-11-29 修复）：
  *   - /hook 必须带 X-Hook-Auth（或 auth 参数），密钥取自 system_param.hook_auth_key；
- *   - /github 必须带有效的 X-Hub-Signature-256，密钥取自 system_param.hook_github_secret；
+ *   - /github 必须带有效的 X-Hub-Signature-256，密钥优先 system_param.hook_github_secret，
+ *     兼容使用 system_param.hook_auth_key（GitHub Webhook 里填 Aoss 的 key 也能通过）；
  *   - 下游 aapanel 的 param 只从 ao_hook 配置读取，绝不接受 URL 覆盖（会被当命令执行）；
  *   - 只放行 /hook 与 /github 两条规范路径，四段式通用路由不可直达本控制器；
  *   - 写入 ao_hook_log 的 URL 一律脱敏，不留 access_key 明文。
@@ -146,19 +147,49 @@ class push extends CommonController
         }
     }
 
+    /**
+     * /github 可用 HMAC 密钥：独立 secret 优先，同时兼容 hook_auth_key。
+     * 两个都为空才视为服务端未配置；空值不参与校验，避免空密钥签名被接受。
+     */
+    private function githubSecrets(): array
+    {
+        $secrets = [];
+        foreach ([
+            ['hook_github_secret', 'HOOK_GITHUB_SECRET'],
+            ['hook_auth_key', 'HOOK_AUTH_KEY'],
+        ] as [$key, $envKey]) {
+            $secret = $this->configuredSecret($key, $envKey);
+            if ($secret !== '' && !in_array($secret, $secrets, true)) {
+                $secrets[] = $secret;
+            }
+        }
+        return $secrets;
+    }
+
     /** GitHub webhook 的 HMAC-SHA256 签名校验 */
     private function requireGithubSignature(): void
     {
-        $secret = $this->configuredSecret('hook_github_secret', 'HOOK_GITHUB_SECRET');
+        $secrets = $this->githubSecrets();
         $signature = trim((string)Request::header('X-Hub-Signature-256', ''));
-        $expected = 'sha256=' . hash_hmac('sha256', $this->rawBody, $secret);
-        if ($secret === '' || $signature === '' || !hash_equals($expected, $signature)) {
-            if ($secret === '') {
-                $reason = '服务端未配置 hook_github_secret';
+
+        $matched = false;
+        if ($signature !== '') {
+            foreach ($secrets as $secret) {
+                $expected = 'sha256=' . hash_hmac('sha256', $this->rawBody, $secret);
+                if (hash_equals($expected, $signature)) {
+                    $matched = true;
+                    break;
+                }
+            }
+        }
+
+        if (!$matched) {
+            if (empty($secrets)) {
+                $reason = '服务端未配置 hook_github_secret 或 hook_auth_key';
             } elseif ($signature === '') {
                 $reason = '缺少 X-Hub-Signature-256';
             } else {
-                $reason = 'X-Hub-Signature-256 不匹配';
+                $reason = 'X-Hub-Signature-256 不匹配（已尝试 hook_github_secret 与 hook_auth_key）';
             }
             $this->writeAttemptLog($this->requestTag(), 'GitHub 签名校验失败', false, $reason, $this->currentUrl());
             http_response_code(403);
