@@ -36,7 +36,7 @@
                 {if $item.protected}
                 <button class="btn btn-sm" disabled title="系统内建参数不能删除">删除</button>
                 {else/}
-                <button class="btn btn-sm btn-danger" onclick="doDelete('{$item.key_attr}')">删除</button>
+                <button class="btn btn-sm btn-danger" onclick="doDelete({$item.id}, '{$item.key_attr}')">删除</button>
                 {/if}
             </td>
         </tr>
@@ -144,9 +144,9 @@ function saveParam() {
         else alert(res.echo || '操作失败');
     });
 }
-function doDelete(key) {
+function doDelete(id, key) {
     if (!confirm('确定要删除参数 ' + key + ' 吗？')) return;
-    sendRequest('DELETE', 'key=' + encodeURIComponent(key), function(res) {
+    sendRequest('DELETE', 'id=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key), function(res) {
         if (res.code == 0) location.reload();
         else alert(res.echo || '操作失败');
     });

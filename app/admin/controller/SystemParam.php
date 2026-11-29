@@ -80,6 +80,7 @@ class SystemParam extends CommonController
             $sensitive = $this->isSensitive($key);
             $displayValue = $sensitive ? $this->maskValue($value) : $value;
             $items[] = [
+                'id' => (int)($item['id'] ?? 0),
                 'key' => $key,
                 'key_attr' => htmlspecialchars($key, ENT_QUOTES, 'UTF-8'),
                 'value' => $displayValue,
@@ -141,14 +142,31 @@ class SystemParam extends CommonController
 
     private function delete(): void
     {
-        $key = strtolower(trim((string)request()->delete('key')));
-        $this->validateKey($key);
-        if (in_array($key, self::CORE_KEYS, true)) {
+        $id = (int)request()->delete('id');
+        // 保留原样 key 作为兜底：存量参数名可能不符合新增/编辑的命名规则，
+        // 删除时必须能按库中真实值删掉，不能再用 validateKey 卡住。
+        $key = (string)request()->delete('key');
+
+        $model = new AdminSystemParamModel();
+        if ($id > 0) {
+            $item = $model->where('id', $id)->findOrEmpty();
+            $where = ['id' => $id];
+        } elseif ($key !== '') {
+            $item = $model->where('key', $key)->findOrEmpty();
+            $where = ['key' => $key];
+        } else {
+            Ret::Fail(400, null, '参数 ID 无效');
+            return;
+        }
+
+        if ($item->isEmpty()) {
+            Ret::Fail(404, null, '参数不存在');
+        }
+        if (in_array((string)($item['key'] ?? ''), self::CORE_KEYS, true)) {
             Ret::Fail(403, null, '该参数为系统内建项，不能删除');
         }
 
-        $model = new AdminSystemParamModel();
-        $model->where('key', $key)->delete();
+        $model->where($where)->delete();
         $this->flushConfigCache();
         Ret::Success(0, [], '删除成功');
     }
