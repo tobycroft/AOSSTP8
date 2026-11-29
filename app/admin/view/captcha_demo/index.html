@@ -19,7 +19,7 @@
 .demo-stage { position:relative; min-height:238px; margin:0 18px; border:1px solid var(--border); border-radius:8px; background-color:var(--bg-inset); background-image:linear-gradient(var(--grid-line) 1px, transparent 1px),linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size:16px 16px; display:flex; align-items:center; justify-content:center; padding:16px; overflow:hidden; }
 .demo-stage .loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:8px; background:var(--bg-inset); color:var(--text-muted); font-size:13px; z-index:4; }
 .demo-stage .loading::before { content:''; width:14px; height:14px; border:2px solid var(--border-strong); border-top-color:var(--primary); border-radius:50%; animation:demo-spin .8s linear infinite; }
-.demo-stage .loading[hidden] { display:none; }
+.demo-stage .loading[hidden], .demo-image[hidden], .slide-board[hidden], .click-board[hidden], .click-tip[hidden] { display:none; }
 @keyframes demo-spin { to { transform:rotate(360deg); } }
 .demo-image { display:block; width:270px; max-width:100%; height:auto; image-rendering:auto; border-radius:4px; box-shadow:0 2px 10px rgba(0,0,0,.08); }
 .image-demo .demo-stage { min-height:150px; }
@@ -76,7 +76,7 @@
         </div>
         <div class="hero-actions">
             <button class="btn btn-primary" id="refreshAll" type="button">刷新全部 Demo</button>
-            <span class="hero-note" id="refreshStatus" aria-live="polite">演示数据仅保存在当前会话</span>
+            <span class="hero-note" id="refreshStatus" aria-live="polite">演示数据仅在服务端短期保存</span>
         </div>
     </section>
 
@@ -283,6 +283,10 @@
             cache: 'no-store',
             credentials: 'same-origin'
         });
+        if (response.redirected) {
+            window.location.href = '/admin/login';
+            throw new Error('登录已失效');
+        }
         if (!response.ok) {
             await readJson(response);
             throw new Error('生成失败');
@@ -375,7 +379,8 @@
     async function checkSlide(type) {
         var el = card(type);
         var state = states[type];
-        if (!state || !state.id) return;
+        if (!state || !state.id || state.checking) return;
+        state.checking = true;
         var track = el.querySelector('.slide-track');
         var handle = el.querySelector('.slide-handle');
         var maxLeft = Math.max(1, track.clientWidth - handle.offsetWidth);
@@ -397,6 +402,8 @@
             state.id = '';
             handle.classList.add('error');
             setStatus(type, error.message || '验证失败，请刷新后重试', 'error');
+        } finally {
+            state.checking = false;
         }
     }
 
@@ -406,7 +413,7 @@
         var dragging = false;
 
         handle.addEventListener('pointerdown', function (event) {
-            if (!states[type] || !states[type].id) return;
+            if (!states[type] || !states[type].id || states[type].checking) return;
             dragging = true;
             handle.setPointerCapture(event.pointerId);
             event.preventDefault();
@@ -462,7 +469,7 @@
             data.pad_left = data.pad_left || 0;
             data.block_width = data.block_width || data.block_size;
             data.block_height = data.block_height || data.block_size;
-            states[type] = { id: id, data: data };
+            states[type] = { id: id, data: data, checking: false };
             bg.src = data.bg;
             block.width = data.block_width;
             block.height = data.block_height;
@@ -569,15 +576,21 @@
     }
 
     async function refreshAll() {
+        var refreshButtons = document.querySelectorAll('.refresh-demo');
         refreshAllButton.disabled = true;
+        refreshButtons.forEach(function (button) { button.disabled = true; });
         refreshStatus.textContent = '正在依次生成全部 Demo…';
         var types = Array.from(document.querySelectorAll('[data-demo]')).map(function (el) { return el.dataset.demo; });
-        for (var i = 0; i < types.length; i++) {
-            refreshStatus.textContent = '正在刷新 ' + (i + 1) + ' / ' + types.length;
-            await loadDemo(types[i]);
+        try {
+            for (var i = 0; i < types.length; i++) {
+                refreshStatus.textContent = '正在刷新 ' + (i + 1) + ' / ' + types.length;
+                await loadDemo(types[i]);
+            }
+            refreshStatus.textContent = '全部 Demo 已刷新';
+        } finally {
+            refreshButtons.forEach(function (button) { button.disabled = false; });
+            refreshAllButton.disabled = false;
         }
-        refreshAllButton.disabled = false;
-        refreshStatus.textContent = '全部 Demo 已刷新';
     }
 
     document.querySelectorAll('[data-demo]').forEach(function (el) {

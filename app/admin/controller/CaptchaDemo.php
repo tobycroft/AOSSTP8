@@ -3,6 +3,7 @@
 namespace app\admin\controller;
 
 use app\admin\utils\AdminAuth;
+use app\admin\utils\CaptchaDemoStore;
 use app\v1\captcha\utils\Captcha;
 use app\v1\captcha\utils\ClickCaptcha;
 use app\v1\captcha\utils\GifCaptcha;
@@ -60,11 +61,9 @@ class CaptchaDemo extends CommonController
             Ret::Fail(400, null, '不支持的验证码类型');
         }
 
-        $session = new Session($this->app);
         $id = bin2hex(random_bytes(16));
         $state = [
             'type' => $type,
-            'expires' => time() + 300,
         ];
 
         if (in_array($type, self::IMAGE_TYPES, true)) {
@@ -77,7 +76,7 @@ class CaptchaDemo extends CommonController
             }
 
             $state['answer'] = mb_strtolower((string)$captcha->key, 'UTF-8');
-            $session->set('captcha_demo.' . $id, $state);
+            CaptchaDemoStore::put($id, $state);
 
             return $response->header([
                 'X-Captcha-Demo-Id' => $id,
@@ -98,7 +97,7 @@ class CaptchaDemo extends CommonController
             ]);
             $data = $captcha->generate();
             $state['answer'] = $captcha->x;
-            $session->set('captcha_demo.' . $id, $state);
+            CaptchaDemoStore::put($id, $state);
             unset($data['x']);
 
             Ret::Success(0, $data);
@@ -112,7 +111,7 @@ class CaptchaDemo extends CommonController
         ]);
         $data = $captcha->generate();
         $state['answer'] = $captcha->targets;
-        $session->set('captcha_demo.' . $id, $state);
+        CaptchaDemoStore::put($id, $state);
 
         Ret::Success(0, $data);
     }
@@ -131,13 +130,9 @@ class CaptchaDemo extends CommonController
             Ret::Fail(400, null, '演示验证码参数无效');
         }
 
-        $session = new Session($this->app);
-        $key = 'captcha_demo.' . $id;
-        $state = $session->get($key);
-        $session->delete($key);
+        $state = CaptchaDemoStore::consume($id);
 
-        if (!is_array($state) || ($state['type'] ?? '') !== $type
-            || (int)($state['expires'] ?? 0) < time()) {
+        if (!is_array($state) || ($state['type'] ?? '') !== $type) {
             Ret::Fail(403, null, '演示验证码已失效，请刷新');
         }
 
