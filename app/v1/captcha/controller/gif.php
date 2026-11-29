@@ -136,6 +136,12 @@ class gif extends CommonController
 
     private function generateGif(array $config)
     {
+        if (Input::Post('mode') === 'persistence') {
+            $config['renderMode'] = 'persistence';
+            $config['columnWidth'] = 1;
+            $config['frameDelay'] = 1;
+        }
+
         $capt = new \app\v1\captcha\utils\GifCaptcha($config);
         $response = $capt->create();
         CaptchaStore::replace($this->ident, 'math', (string)$capt->question, $capt->hash);

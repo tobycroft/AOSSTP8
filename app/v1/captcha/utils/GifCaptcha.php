@@ -17,6 +17,8 @@ class GifCaptcha
     protected int $imageW = 0;
     protected int $imageH = 0;
     protected int $frameDelay = 100;
+    protected string $renderMode = 'character';
+    protected int $columnWidth = 1;
     protected bool $useNoise = true;
     protected bool $useCurve = true;
 
@@ -47,38 +49,76 @@ class GifCaptcha
         $dir->close();
 
         $chars = str_split($this->question);
-        $totalFrames = $this->length;
         $frames = [];
         $delays = [];
 
-        for ($frame = 0; $frame < $totalFrames; $frame++) {
-            $im = imagecreate($this->imageW, $this->imageH);
-            imagecolorallocate($im, $this->bg[0], $this->bg[1], $this->bg[2]);
-            $color = imagecolorallocate($im, random_int(1, 150), random_int(1, 150), random_int(1, 150));
+        if ($this->renderMode === 'persistence') {
+            $master = imagecreate($this->imageW, $this->imageH);
+            imagecolorallocate($master, $this->bg[0], $this->bg[1], $this->bg[2]);
+            $color = imagecolorallocate($master, random_int(1, 150), random_int(1, 150), random_int(1, 150));
 
             if ($this->useNoise) {
-                $this->writeNoise($im);
+                $this->writeNoise($master);
             }
             if ($this->useCurve) {
-                $this->writeCurve($im, $color);
+                $this->writeCurve($master, $color);
             }
 
             $fontttf = $ttfs[array_rand($ttfs)];
-
             foreach ($chars as $index => $char) {
-                if ($index !== $frame) {
-                    continue;
-                }
                 $x = (int) ($this->fontSize * ($index + 1) * 1.5);
                 $y = (int) ($this->fontSize + random_int(10, 20));
                 $angle = random_int(-40, 40);
-                imagettftext($im, $this->fontSize, $angle, $x, $y, $color, $fontttf, $char);
+                imagettftext($master, $this->fontSize, $angle, $x, $y, $color, $fontttf, $char);
             }
 
-            ob_start();
-            imagegif($im);
-            $frames[] = ob_get_clean();
-            $delays[] = $this->frameDelay;
+            // 所有帧必须来自同一张底图，否则人眼无法把快速切片还原成完整验证码。
+            $columnWidth = max(1, $this->columnWidth);
+            for ($x = 0; $x < $this->imageW; $x += $columnWidth) {
+                $width = min($columnWidth, $this->imageW - $x);
+                $im = imagecreate($this->imageW, $this->imageH);
+                imagecolorallocate($im, $this->bg[0], $this->bg[1], $this->bg[2]);
+                imagecopy($im, $master, $x, 0, $x, 0, $width, $this->imageH);
+
+                ob_start();
+                imagegif($im);
+                $frames[] = ob_get_clean();
+                $delays[] = $this->frameDelay;
+                unset($im);
+            }
+            unset($master);
+        } else {
+            $totalFrames = $this->length;
+            for ($frame = 0; $frame < $totalFrames; $frame++) {
+                $im = imagecreate($this->imageW, $this->imageH);
+                imagecolorallocate($im, $this->bg[0], $this->bg[1], $this->bg[2]);
+                $color = imagecolorallocate($im, random_int(1, 150), random_int(1, 150), random_int(1, 150));
+
+                if ($this->useNoise) {
+                    $this->writeNoise($im);
+                }
+                if ($this->useCurve) {
+                    $this->writeCurve($im, $color);
+                }
+
+                $fontttf = $ttfs[array_rand($ttfs)];
+
+                foreach ($chars as $index => $char) {
+                    if ($index !== $frame) {
+                        continue;
+                    }
+                    $x = (int) ($this->fontSize * ($index + 1) * 1.5);
+                    $y = (int) ($this->fontSize + random_int(10, 20));
+                    $angle = random_int(-40, 40);
+                    imagettftext($im, $this->fontSize, $angle, $x, $y, $color, $fontttf, $char);
+                }
+
+                ob_start();
+                imagegif($im);
+                $frames[] = ob_get_clean();
+                $delays[] = $this->frameDelay;
+                unset($im);
+            }
         }
 
         $gif = (new GifEncoder())->encode($frames, $delays);

@@ -49,8 +49,7 @@ class GifEncoder
     }
 
     /**
-     * 从单张 GIF 中提取 image descriptor + local color table + LZW image data。
-     * 同时把 local color table 保留（image descriptor 的 packed byte 不做修改）。
+     * 从单张 GIF 中提取图像块，并把全局调色板转为局部调色板，避免多帧颜色串用。
      */
     protected function extractImageBlock(string $frame): string
     {
@@ -90,16 +89,22 @@ class GifEncoder
                 continue;
             }
             if ($byte === ',') {
-                $start = $offset;
+                $descriptor = substr($frame, $offset, 10);
                 $offset += 10;
                 if ($offset >= $len) {
                     break;
                 }
                 $localPacked = ord($frame[$offset - 1]);
+                $localTable = '';
                 if ($localPacked & 0x80) {
                     $localColorSize = 2 << ($localPacked & 0x07);
+                    $localTable = substr($frame, $offset, $localColorSize * 3);
                     $offset += $localColorSize * 3;
+                } elseif ($hasGlobal) {
+                    $descriptor[9] = chr(0x80 | ($packed & 0x07));
+                    $localTable = substr($frame, 13, $colorTableSize * 3);
                 }
+                $imageDataOffset = $offset;
                 $offset += 1;
                 $inner = 0;
                 while ($offset < $len && $inner < 100000) {
@@ -111,7 +116,7 @@ class GifEncoder
                     }
                     $offset += 1 + $blockSize;
                 }
-                return substr($frame, $start, $offset - $start);
+                return $descriptor . $localTable . substr($frame, $imageDataOffset, $offset - $imageDataOffset);
             }
             if ($byte === ';') {
                 break;
