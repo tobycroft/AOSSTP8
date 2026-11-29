@@ -140,6 +140,38 @@ class push extends CommonController
         return $out;
     }
 
+    /**
+     * 下游响应是否算成功：宝塔成功返回 {"code":1}，code 缺失或非 1 一律视为失败。
+     * 不能用「非空即成功」——404/302 HTML、{"code":0}、鉴权失败 JSON 都是非空串。
+     */
+    private function isSuccessResponse(mixed $ret): bool
+    {
+        if (!is_string($ret) || $ret === '') {
+            return false;
+        }
+        $decoded = json_decode($ret, true);
+        if (is_array($decoded) && array_key_exists('code', $decoded)) {
+            return (int)$decoded['code'] === 1;
+        }
+        return false;
+    }
+
+    /**
+     * 统一写 hook 日志：成功与失败都留痕，success 由下游响应体判定，
+     * URL 一律脱敏，来源 IP 统一由 sourceIp() 取。
+     */
+    private function writeLog(string $tag, string $remark, mixed $ret, string $url): void
+    {
+        HookLogModel::create([
+            'tag' => $tag,
+            'remark' => $remark,
+            'ip' => $this->sourceIp(),
+            'success' => $this->isSuccessResponse($ret),
+            'url' => $url,
+            'recv' => $ret,
+        ]);
+    }
+
     public function single()
     {
         $this->requireHookAuth();
@@ -167,37 +199,29 @@ class push extends CommonController
                         }
                         $ret = Net::PostJson($path, $query);
                         $rets[$datum['remark']] = $ret;
-                        if ($ret) {
-//                            $status[$datum["remark"]] = "success";
-                        } else {
+                        if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
                         }
-                        HookLogModel::create([
-                            'tag' => $datum['tag'],
-                            'remark' => $datum['remark'],
-                            'ip' => $this->sourceIp(),
-                            'success' => false,
-                            'url' => $path . '?' . http_build_query($this->redactQuery($query)),
-                            'recv' => $ret,
-                        ]);
+                        $this->writeLog(
+                            $datum['tag'],
+                            $datum['remark'],
+                            $ret,
+                            $path . '?' . http_build_query($this->redactQuery($query))
+                        );
                         break;
 
                     default:
                         $ret = Net::PostJson($datum['full_url']);
                         $rets[$datum['remark']] = $ret;
-                        if ($ret) {
-//                            $status[$datum["remark"]] = "success";
-                        } else {
+                        if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
                         }
-                        HookLogModel::create([
-                            'tag' => $datum['tag'],
-                            'remark' => $datum['remark'],
-                            'ip' => $this->sourceIp(),
-                            'success' => false,
-                            'url' => $this->redactUrl($datum['full_url']),
-                            'recv' => $ret,
-                        ]);
+                        $this->writeLog(
+                            $datum['tag'],
+                            $datum['remark'],
+                            $ret,
+                            $this->redactUrl($datum['full_url'])
+                        );
                         break;
                 }
             }
@@ -250,51 +274,29 @@ class push extends CommonController
                         }
                         $ret = Net::PostJson($path, $query);
                         $rets[$datum['remark']] = $ret;
-                        if ($ret) {
-                            HookLogModel::create([
-                                'tag' => $datum['tag'],
-                                'remark' => $datum['remark'],
-                                'ip' => $this->sourceIp(),
-                                'success' => true,
-                                'url' => $path . '?' . http_build_query($this->redactQuery($query)),
-                                'recv' => $ret,
-                            ]);
-                        } else {
+                        if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
-                            HookLogModel::create([
-                                'tag' => $datum['tag'],
-                                'remark' => $datum['remark'],
-                                'ip' => $this->sourceIp(),
-                                'success' => false,
-                                'url' => $path . '?' . http_build_query($this->redactQuery($query)),
-                                'recv' => $ret,
-                            ]);
                         }
+                        $this->writeLog(
+                            $datum['tag'],
+                            $datum['remark'],
+                            $ret,
+                            $path . '?' . http_build_query($this->redactQuery($query))
+                        );
                         break;
 
                     default:
                         $ret = Net::PostJson($datum['full_url']);
                         $rets[$datum['remark']] = $ret;
-                        if ($ret) {
-                            HookLogModel::create([
-                                'tag' => $datum['tag'],
-                                'remark' => $datum['remark'],
-                                'ip' => $this->sourceIp(),
-                                'success' => true,
-                                'url' => $this->redactUrl($datum['full_url']),
-                                'recv' => $ret,
-                            ]);
-                        } else {
+                        if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
-                            HookLogModel::create([
-                                'tag' => $datum['tag'],
-                                'remark' => $datum['remark'],
-                                'ip' => $this->sourceIp(),
-                                'success' => false,
-                                'url' => $this->redactUrl($datum['full_url']),
-                                'recv' => $ret,
-                            ]);
                         }
+                        $this->writeLog(
+                            $datum['tag'],
+                            $datum['remark'],
+                            $ret,
+                            $this->redactUrl($datum['full_url'])
+                        );
                         break;
                 }
             }
