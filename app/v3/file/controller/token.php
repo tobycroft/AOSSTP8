@@ -3,9 +3,9 @@
 namespace app\v3\file\controller;
 
 use app\admin\service\AttachmentFileService;
-use app\v2\file\model\FileTokenModel;
 use app\v3\common\V3EnvelopeAuth;
 use app\v3\file\service\AttachmentDeliveryService;
+use app\v3\file\service\UploadTokenService;
 use app\v3\project\model\V3ProjectModel;
 use app\v3\storage\model\V3StorageModel;
 use app\v3\storage\model\V3StorageProjectModel;
@@ -24,8 +24,10 @@ use think\facade\Db;
  *   - ext / size 决定允许的后缀与单文件大小上限
  *   - type=local 存本站，type=oss 传远程（凭据 oss_tag → ao_oss_aliyun）
  *
- * 签发的一次性 token 落 ao_attachment_token，并记录 storage_id，
- * 供 v3/file/index 直传时定位到对应 Bucket。MD5 秒传仍沿用全局去重：
+ * 签发的上传凭证为无状态 key，不再落 ao_attachment_token：
+ *   base64("{ip}|{end}|{kid}|{bucket_id}|{md5(sha256({ip}|{end}|{kid}|{bucket_id}|{secret}))}")
+ * 直传阶段由 v3/file/index 验签后从 key 中取 kid / bucket_id 定位项目与 Bucket，
+ * 消除高频 UPDATE ao_attachment_token 带来的行锁开销。MD5 秒传仍沿用全局去重：
  * 相同文件只保留一份，返回先命中的 path（用户确认可接受跨项目命中）。
  *
  * 六个接口（含 V1/V2 的 md5 反查能力）：
@@ -440,42 +442,26 @@ class token extends CommonController
     }
 
     /**
-     * 签发一次性上传 token 并落 ao_attachment_token
+     * 签发无状态上传 key（不写 ao_attachment_token）
      *
-     * 只记录 storage_id：直传阶段据此重新查出 Bucket（含最新 Path/后缀/大小），
-     * 因此后台改了 Bucket 配置后，已签发但未使用的 token 也按新配置落盘。
+     * 把来源 IP（可选）、过期时间、项目 kid、Bucket id 与签名一起编进 Base64，
+     * 直传阶段验签通过即可定位项目与 Bucket，无需查库。
+     * 保持 create / upload_url / upload_url_hash 的返回字段不变，SDK 无感。
      *
      * @return array{token:string, expired_at:string}
      */
     private function issueToken(): array
     {
-        $storageId = (int)$this->bucket['id'];
-        $ip = Input::Post('ip', false);
-
-        $now = time();
-        // 一次性上传凭证混入项目 secret（仅服务端持有的高熵值）后再哈希：
-        // 即使 uniqid/microtime 可被时间推算，缺少 secret 也无法推导出凭证。
-        $tempToken = substr(
-            hash('sha256', $this->secret . '|' . uniqid('ft_', true) . '|' . $storageId . '|' . microtime(true)),
-            0,
-            32
+        $ip = trim((string)Input::Post('ip', false));
+        $issued = UploadTokenService::issue(
+            $ip,
+            $this->kid,
+            (int)$this->bucket['id'],
+            (string)$this->secret
         );
-        $expiredAt = date('Y-m-d H:i:s', $now + 300);
-
-        $data = [
-            'token' => $tempToken,
-            // oss_token 是 V1/V2 的存储标识列（NOT NULL），V3 不使用，显式留空
-            'oss_token' => '',
-            'storage_id' => $storageId,
-            'created_at' => date('Y-m-d H:i:s', $now),
-            'expired_at' => $expiredAt,
-            'is_used' => 0,
+        return [
+            'token' => $issued['token'],
+            'expired_at' => date('Y-m-d H:i:s', $issued['expired_at']),
         ];
-        if (!empty($ip)) {
-            $data['ip'] = $ip;
-        }
-
-        FileTokenModel::create($data);
-        return ['token' => $tempToken, 'expired_at' => $expiredAt];
     }
 }

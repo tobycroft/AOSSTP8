@@ -4,6 +4,8 @@ namespace app\v3\file\controller;
 
 use app\v1\file\model\AttachmentModel;
 use app\v3\file\service\AttachmentDeliveryService;
+use app\v3\file\service\UploadTokenService;
+use app\v3\project\model\V3ProjectModel;
 use app\v3\storage\model\V3StorageModel;
 use app\v3\storage\model\V3StorageProjectModel;
 use app\v3\storage\model\V3UploadShardModel;
@@ -15,7 +17,6 @@ use Net;
 use OSS\AliyunOSS;
 use OSS\Core\OssException;
 use Ret;
-use think\facade\Db;
 use think\Request;
 use Throwable;
 
@@ -27,12 +28,17 @@ use Throwable;
  * ao_v3_storage（Bucket），而 V2 写死从 ao_oss 装载 proc，两者链路不同。
  *
  * 鉴权方式：
- *   浏览器/客户端拿「一次性 token」直传，直传请求无法携带自定义鉴权头，
+ *   浏览器/客户端拿「无状态上传 key」直传，直传请求无法携带自定义鉴权头，
  *   也不能把 secret 交给前端。因此 V3 的凭证信封鉴权前移到签发接口
- *   （v3/file/token），直传阶段沿用 ao_attachment_token 的一次性 token。
+ *   （v3/file/token），直传阶段只验签，不再读写 ao_attachment_token。
  *
- * initialize 按一次性 token 里的 storage_id 定位 Bucket，由 Bucket 决定
- * 落盘目录（Path）、允许后缀、大小上限以及本地/远程：
+ *   key = base64("{ip}|{end}|{kid}|{bucket_id}|{md5(sha256({ip}|{end}|{kid}|{bucket_id}|{secret}))}")
+ *   initialize 解出 kid / bucket_id：kid 定位项目并取 secret 验签，
+ *   bucket_id 用 api_find_id 加载 Bucket（自带 status=1 过滤）。
+ *   kid ↔ Bucket 归属在签发阶段已由 api_resolve 校验，签名锁定全部字段，
+ *   故直传阶段不再重复查归属。
+ *
+ * Bucket 决定落盘目录（Path）、允许后缀、大小上限以及本地/远程：
  * upload/{Path}/YYYYMMDD/{分片}/md5.ext，其中分片每 1000 个文件递增（1000/2000/...），
  * 避免同一日期目录下文件堆积造成 Linux IO 压力。
  *
@@ -44,7 +50,7 @@ use Throwable;
  *   POST /v3/file/index/uphash      hash 模式，仅返回 md5
  *   POST /v3/file/index/up_complete 返回完整文件信息
  *
- * 一次性 token 由 v3/file/token 的 create/upload_url/upload_url_hash 签发。
+ * 无状态上传 key 由 v3/file/token 的 create/upload_url/upload_url_hash 签发。
  *
  * MD5 秒传（数据清洗）：上传前按 md5 全局查 V3 未软删附件，命中直接返回既有
  * path/url 且不落盘；落盘后、OSS 上传前后各复查一次（双重保险），命中则删除
@@ -98,21 +104,35 @@ class index extends CommonController
         set_time_limit(0);
         parent::initialize();
 
-        $tempToken = Input::Get('token');
+        $tempToken = (string)Input::Get('token');
 
-        // 一次性 token 校验。用查询构造器取数组：避开 Model 读取字符串属性在
-        // PHP 8.6 下触发 is_subclass_of(..., false) 弃用告警（生产 PHP 8.5 无影响）。
-        $fileToken = Db::name('ao_attachment_token')
-            ->where('token', $tempToken)
-            ->where('expired_at', '>', date('Y-m-d H:i:s'))
-            ->where('is_used', 0)
-            ->find();
-        if (empty($fileToken)) {
+        // 无状态 key 校验：解出 ip / end / kid / bucket_id / sign
+        $parsed = UploadTokenService::decode($tempToken);
+        if ($parsed === null) {
+            Ret::Fail(401, null, '临时token无效或已过期');
+        }
+        if ($parsed['end'] <= time()) {
             Ret::Fail(401, null, '临时token无效或已过期');
         }
 
-        // 按一次性 token 记录的 storage_id 定位 Bucket，并组装落盘用 proc
-        $storageId = (int)($fileToken['storage_id'] ?? 0);
+        // kid 定位项目并取 secret（ConfigCache 缓存，不是慢查询）
+        $project = V3ProjectModel::api_find_kid($parsed['kid']);
+        if (empty($project)) {
+            Ret::Fail(401, null, '临时token无效或已过期');
+        }
+
+        // 签名覆盖全部字段，恒定时比对；通过即证明是本项目签发的 key
+        if (!UploadTokenService::verify($parsed, (string)$project['secret'])) {
+            Ret::Fail(401, null, '临时token无效或已过期');
+        }
+
+        // 签发时显式指定过 ip 才校验来源，留空时保持既有 SDK 不传 ip 的行为
+        if ($parsed['ip'] !== '' && strcasecmp($parsed['ip'], request()->ip()) !== 0) {
+            Ret::Fail(401, null, '临时token无效或已过期');
+        }
+
+        // 按 key 中的 bucket_id 定位 Bucket，并组装落盘用 proc
+        $storageId = $parsed['bucket_id'];
         $bucket = V3StorageModel::api_find_id($storageId);
         if (empty($bucket)) {
             Ret::Fail(401, null, '存储配置不可用');
@@ -122,25 +142,8 @@ class index extends CommonController
         $this->token = V3StorageModel::api_group_key($storageId);
         $this->proc = V3StorageModel::api_proc($bucket);
 
-        // IP 处理 + 标记 used（与 V1/V2 行为一致）
-        $recordIp = request()->ip();
-        if (!empty($fileToken['ip'])) {
-            $this->upload_ip = $fileToken['ip'];
-            $recordIp = $fileToken['ip'];
-        }
-        $consumed = Db::name('ao_attachment_token')
-            ->where('id', $fileToken['id'])
-            ->where('token', $tempToken)
-            ->where('expired_at', '>', date('Y-m-d H:i:s'))
-            ->where('is_used', 0)
-            ->update([
-                'is_used' => 1,
-                'ip' => $recordIp,
-                'update_time' => date('Y-m-d H:i:s'),
-            ]);
-        if ($consumed < 1) {
-            Ret::Fail(401, null, '临时token无效或已过期');
-        }
+        // 落盘记录的 IP：签发时指定则用指定值，否则用本次请求的 IP
+        $this->upload_ip = $parsed['ip'] !== '' ? $parsed['ip'] : request()->ip();
     }
 
     public function up(Request $request)
