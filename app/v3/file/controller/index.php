@@ -10,13 +10,13 @@ use app\v3\storage\model\V3StorageModel;
 use app\v3\storage\model\V3StorageProjectModel;
 use app\v3\storage\model\V3UploadShardModel;
 use BaseController\CommonController;
-use Exception;
 use getID3;
 use Input;
 use Net;
 use OSS\AliyunOSS;
 use OSS\Core\OssException;
 use Ret;
+use think\facade\Log;
 use think\Request;
 use Throwable;
 
@@ -32,7 +32,7 @@ use Throwable;
  *   也不能把 secret 交给前端。因此 V3 的凭证信封鉴权前移到签发接口
  *   （v3/file/token），直传阶段只验签，不再读写 ao_attachment_token。
  *
- *   key = base64("{ip}|{end}|{kid}|{bucket_id}|{md5(sha256({ip}|{end}|{kid}|{bucket_id}|{secret}))}")
+ *   key = base64("{ip}|{end}|{kid}|{bucket_id}|{nonce}|{md5(sha256({ip}|{end}|{kid}|{bucket_id}|{nonce}|{secret}|{salt}))}")
  *   initialize 解出 kid / bucket_id：kid 定位项目并取 secret 验签，
  *   bucket_id 用 api_find_id 加载 Bucket（自带 status=1 过滤）。
  *   kid ↔ Bucket 归属在签发阶段已由 api_resolve 校验，签名锁定全部字段，
@@ -54,7 +54,7 @@ use Throwable;
  *
  * MD5 秒传（数据清洗）：上传前按 md5 全局查 V3 未软删附件，命中直接返回既有
  * path/url 且不落盘；落盘后、OSS 上传前后各复查一次（双重保险），命中则删除
- * 本次临时文件并返回既有地址。SDK 侧另有 md5_check 前置查询。
+ * 本次临时文件并返回既有地址。秒传响应不返回既有附件的 Token、IP 或原始文件名。
  *
  * 本地 Bucket 对外只返回永久虚拟地址 /attachment/{bucket_path}/{md5}.{ext}（file_url 同值），
  * 真实路径由 Nginx X-Accel-Redirect 内部映射；PHP 不读取文件正文。
@@ -144,10 +144,23 @@ class index extends CommonController
             Ret::Fail(401, null, '临时token无效或已过期');
         }
 
+        try {
+            $accepted = UploadTokenService::consume($tempToken, $parsed['end']);
+        } catch (Throwable $e) {
+            Log::error('[V3Upload] 临时 token 重放保护不可用: ' . $e->getMessage());
+            Ret::Fail(503, null, '上传服务暂不可用');
+        }
+        if (!$accepted) {
+            Ret::Fail(401, null, '临时token已使用');
+        }
+
         $this->storageId = $storageId;
         $this->bucket = $bucket;
         $this->token = V3StorageModel::api_group_key($storageId);
         $this->proc = V3StorageModel::api_proc($bucket);
+        if (empty($this->proc)) {
+            Ret::Fail(400, null, '存储配置不可用');
+        }
 
         // 落盘记录的 IP：签发时指定则用指定值，否则用本次请求的 IP
         $this->upload_ip = $parsed['ip'] !== '' ? $parsed['ip'] : request()->ip();
@@ -158,16 +171,12 @@ class index extends CommonController
         try {
             $file = $request->file('file');
             if ($file) {
-                try {
-                    $this->upload_file($request);
-                } catch (Exception $e) {
-                    Ret::Fail(400, $e->getTraceAsString(), $e->getMessage());
-                }
+                $this->upload_file($request);
             } else {
                 Ret::Fail(400, null, '请上传binary文件');
             }
         } catch (Throwable $e) {
-            Ret::Fail(400, $e->getTraceAsString(), $e->getMessage());
+            $this->handleUploadError(null, $e);
         }
     }
 
@@ -176,16 +185,12 @@ class index extends CommonController
         try {
             $file = $request->file('file');
             if ($file) {
-                try {
-                    $this->upload_file($request, 1);
-                } catch (Exception $e) {
-                    Ret::Fail(400, $e->getTraceAsString(), $e->getMessage());
-                }
+                $this->upload_file($request, 1);
             } else {
                 Ret::Fail(400, null, '请上传binary文件');
             }
         } catch (Throwable $e) {
-            Ret::Fail(400, $e->getTraceAsString(), $e->getMessage());
+            $this->handleUploadError(null, $e);
         }
     }
 
@@ -199,7 +204,7 @@ class index extends CommonController
                 Ret::Fail(400, null, '请上传binary文件');
             }
         } catch (Throwable $e) {
-            Ret::Fail(400, $e->getTraceAsString(), $e->getMessage());
+            $this->handleUploadError('ue', $e);
         }
     }
 
@@ -218,13 +223,17 @@ class index extends CommonController
             }
             $this->upload_file($request, 1, 'wangeditor');
         } catch (Throwable $e) {
-            $this->fail('wangeditor', 400, $e->getMessage());
+            $this->handleUploadError('wangeditor', $e);
         }
     }
 
     public function uphash(Request $request)
     {
-        $this->upload_file($request, 1, 'hash');
+        try {
+            $this->upload_file($request, 1, 'hash');
+        } catch (Throwable $e) {
+            $this->handleUploadError('hash', $e);
+        }
     }
 
     public function up_complete(Request $request)
@@ -237,7 +246,7 @@ class index extends CommonController
                 Ret::Fail(400, null, '请上传binary文件');
             }
         } catch (Throwable $e) {
-            Ret::Fail(400, $e->getTraceAsString(), $e->getMessage());
+            $this->handleUploadError('complete', $e);
         }
     }
 
@@ -286,8 +295,8 @@ class index extends CommonController
             $this->fail($type, 403, '禁止上传非法文件：图片内容中检测到可执行脚本片段（后缀 .' . $ext_lower . '），已拒绝上传');
         }
 
-        // 第二层：按 MD5 全局（跨项目）去重，命中直接秒传返回既有地址，不落盘。
-        // 用户确认相同文件只保留一份；sha1 / 后缀 / 当前 Bucket 不再参与命中判断。
+        // 第二层：按 MD5 全局去重，命中直接秒传返回既有地址，不落盘。
+        // 调用方已提供相同内容，因此只复用文件本体；响应不泄露原有租户元数据。
         $file_exists = $this->findDuplicate($md5);
         if ($file_exists) {
             $this->getStr($full, $file_exists, $type);
@@ -304,6 +313,19 @@ class index extends CommonController
         $info = $file->move('./upload' . DIRECTORY_SEPARATOR . $sav_path, $md5 . '.' . $file->getOriginalExtension());
         if (!$info) {
             $this->fail($type, 300, '文件错误');
+        }
+
+        // move 会创建目录，必须解析真实路径，防止历史配置或目录符号链接把文件写到 upload 外。
+        $uploadRoot = realpath('./upload');
+        $storedPath = realpath($info->getPathname());
+        if ($uploadRoot === false || $storedPath === false || !is_file($storedPath)
+            || !str_starts_with($storedPath, $uploadRoot . DIRECTORY_SEPARATOR)) {
+            @unlink($info->getPathname());
+            Log::error('[V3Upload] 落盘路径越出 upload 根目录，已删除本次文件', [
+                'bucket_id' => $this->storageId,
+                'path' => $info->getPathname(),
+            ]);
+            $this->fail($type, 400, '上传失败，请稍后重试');
         }
 
         $fileName = $sav_path . '/' . $info->getFilename();
@@ -396,7 +418,7 @@ class index extends CommonController
                 $ret = $oss->uploadFile($proc['bucket'], $fileName, $info->getPathname());
             } catch (OssException $e) {
                 @unlink($info->getPathname());
-                $this->fail($type, 200, $e->getMessage());
+                $this->handleUploadError($type, $e, 200);
             }
             if (empty($ret->getData()["info"]["url"])) {
                 @unlink($info->getPathname());
@@ -524,9 +546,7 @@ class index extends CommonController
     }
 
     /**
-     * 秒传查重：全局（跨项目）取一条未软删的 V3 附件
-     *
-     * 与 token::findUploadedGlobal 使用同一口径；这里返回 Model 以复用 getStr。
+     * 秒传查重：全局取一条未软删的 V3 附件，保持现有唯一索引与单份存储语义。
      */
     private function findDuplicate(string $md5): ?AttachmentModel
     {
@@ -544,22 +564,25 @@ class index extends CommonController
     /**
      * 统一成功响应：新上传与秒传命中都走这里，保证各上传入口返回结构一致
      *
-     * 秒传命中时按 path 前缀反查真实 Bucket，所有对外地址一律走虚拟分发，
-     * 真实 path 只在 AOSS 后台可见。
+     * 秒传命中时按 path 前缀反查真实 Bucket 以生成有效地址，
+     * 但只返回文件本体相关字段，不泄露原有租户元数据。
      */
     public function getStr(mixed $full, AttachmentModel $file_exists, mixed $type): string
     {
-        $row = [
-            'id'    => (int)$file_exists['id'],
-            'token' => (string)($file_exists['token'] ?? ''),
-            'path'  => (string)($file_exists['path'] ?? ''),
-            'md5'   => (string)($file_exists['md5'] ?? ''),
-            'name'  => (string)($file_exists['name'] ?? ''),
-        ];
-        $bucket = V3StorageProjectModel::api_match_by_path($row['token'], $row['path']);
+        $path = (string)($file_exists['path'] ?? '');
+        $bucket = V3StorageProjectModel::api_match_by_path((string)($file_exists['token'] ?? ''), $path);
         if (empty($bucket)) {
             $bucket = $this->bucket;
         }
+        $md5 = (string)($file_exists['md5'] ?? '');
+        $ext = (string)($file_exists['ext'] ?? '');
+        $row = [
+            'id' => (int)$file_exists['id'],
+            'path' => $path,
+            'md5' => $md5,
+            'ext' => $ext,
+            'name' => $md5 . ($ext !== '' ? '.' . $ext : ''),
+        ];
         $publicInfo = AttachmentDeliveryService::publicRow($row, $bucket);
         $publicUrl = (string)$publicInfo['url'];
         $sav = $full ? $publicUrl : (string)$publicInfo['path'];
@@ -603,6 +626,23 @@ class index extends CommonController
             ],
         ], 320 | JSON_INVALID_UTF8_SUBSTITUTE);
         exit(0);
+    }
+
+    /**
+     * 服务端记录完整异常，对外仅返回通用错误，避免路径、SQL 或调用堆栈泄露。
+     */
+    private function handleUploadError(mixed $type, Throwable $e, int $code = 400): void
+    {
+        try {
+            Log::error('[V3Upload] 上传失败', [
+                'exception' => $e,
+                'bucket_id' => $this->storageId,
+                'ip' => $this->upload_ip ?? request()->ip(),
+            ]);
+        } catch (Throwable $ignore) {
+            // 日志系统不可用时也不能阻断通用错误响应。
+        }
+        $this->fail($type, $code, '上传失败，请稍后重试');
     }
 
     /**

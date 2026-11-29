@@ -38,9 +38,41 @@ class AiAction
         return self::$default_model;
     }
 
+    public static function validateBaseUrl(string $baseUrl): void
+    {
+        $parts = parse_url(trim($baseUrl));
+        $host = is_array($parts) ? trim((string)($parts['host'] ?? ''), '[]') : '';
+        if (!is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https'
+            || $host === '' || isset($parts['user']) || isset($parts['pass'])
+            || isset($parts['query']) || isset($parts['fragment'])) {
+            throw new Exception('AI 上游地址必须是不含账号、查询串或锚点的 HTTPS 地址');
+        }
+
+        $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : [];
+        if (empty($addresses)) {
+            $records = dns_get_record($host, DNS_A | DNS_AAAA);
+            foreach ($records ?: [] as $record) {
+                if (!empty($record['ip'])) {
+                    $addresses[] = $record['ip'];
+                } elseif (!empty($record['ipv6'])) {
+                    $addresses[] = $record['ipv6'];
+                }
+            }
+        }
+        if (empty($addresses)) {
+            throw new Exception('AI 上游域名无法解析');
+        }
+        foreach ($addresses as $address) {
+            if (!filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                throw new Exception('AI 上游地址不得指向内网或保留网段');
+            }
+        }
+    }
+
     public static function chatCompletions(array $proc, array $messages, array $options = []): array
     {
         $base_url = $proc['base_url'] ?: self::$default_base_url;
+        self::validateBaseUrl($base_url);
         $model = ($options['model'] ?? '') ?: (($proc['model'] ?? '') ?: self::$default_model);
         $api_key = $proc['api_key'];
 
@@ -81,6 +113,7 @@ class AiAction
     public static function responses(array $proc, $input, array $options = []): array
     {
         $base_url = $proc['base_url'] ?: self::$default_base_url;
+        self::validateBaseUrl($base_url);
         $model = ($options['model'] ?? '') ?: (($proc['model'] ?? '') ?: self::$default_model);
         $api_key = $proc['api_key'];
 
@@ -126,6 +159,7 @@ class AiAction
     public static function messages(array $proc, array $messages, array $options = []): array
     {
         $base_url = $proc['base_url'] ?: self::$default_base_url;
+        self::validateBaseUrl($base_url);
         $model = ($options['model'] ?? '') ?: (($proc['model'] ?? '') ?: self::$default_model);
         $api_key = $proc['api_key'];
 
@@ -184,9 +218,11 @@ class AiAction
     protected static function postJson(string $url, array $headers, array $payload, string $maskedModel): array
     {
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+        curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload, 320));

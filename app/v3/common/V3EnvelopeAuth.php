@@ -5,6 +5,7 @@ namespace app\v3\common;
 use Aoss\Envelope;
 use Input;
 use Ret;
+use think\facade\Log;
 
 /**
  * v3 开放接口凭证信封鉴权（公共 trait）
@@ -86,6 +87,16 @@ trait V3EnvelopeAuth
         // 内层 ts 必须与外层一致，防止截获密文后替换时间戳延长时间窗
         if (preg_match('/^\d{1,10}$/', $plain['ts']) !== 1 || intval($plain['ts']) !== intval($ts)) {
             Ret::Fail(401, null, '凭证时间戳不匹配');
+        }
+
+        try {
+            $accepted = ReplayGuard::consume('envelope:' . $kid . ':' . hash('sha256', $auth), self::$tsWindow * 2 + 60);
+        } catch (\Throwable $e) {
+            Log::error('V3 replay guard unavailable: ' . $e->getMessage());
+            Ret::Fail(503, null, '鉴权服务暂不可用');
+        }
+        if (!$accepted) {
+            Ret::Fail(401, null, '凭证已使用');
         }
 
         $this->secret = $proc['secret'];

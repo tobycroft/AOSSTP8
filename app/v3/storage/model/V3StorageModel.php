@@ -4,6 +4,7 @@ namespace app\v3\storage\model;
 
 use app\v1\file\action\OssSelectionAction;
 use app\v3\common\ConfigCache;
+use app\v3\common\UploadFolder;
 use app\v3\project\model\V3ProjectModel;
 use think\facade\Db;
 use think\Model;
@@ -174,9 +175,14 @@ class V3StorageModel extends Model
         if (empty($bucket)) {
             return [];
         }
-        $proc = OssSelectionAction::App_find_byProc($bucket);
+        // 历史数据可能绕过后台校验；显式 path 必须安全，空 path 才校验回退 name。
+        $name = trim((string)($bucket['name'] ?? ''));
         $path = trim((string)($bucket['path'] ?? ''));
-        $proc['name'] = $path !== '' ? $path : (string)($bucket['name'] ?? '');
+        if (!UploadFolder::isValid($path) || ($path === '' && !UploadFolder::isValidName($name))) {
+            return [];
+        }
+        $proc = OssSelectionAction::App_find_byProc($bucket);
+        $proc['name'] = UploadFolder::resolve($path, $name);
         return $proc;
     }
 }

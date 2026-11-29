@@ -202,7 +202,7 @@ code.inline { background: #f2f3f5; color: #c7254e; padding: 1px 5px; border-radi
 
             <h3 id="doc-auth-cors">请求头与跨域</h3>
             <ul>
-                <li>全局响应跨域头：<code class="inline">Access-Control-Allow-Origin: *</code>、<code class="inline">Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS</code>、<code class="inline">Allow-Headers: *</code>、<code class="inline">Max-Age: 86400</code>。</li>
+                <li>全局响应跨域头：<code class="inline">Access-Control-Allow-Origin: *</code>、<code class="inline">Allow-Methods: GET, POST, PUT, DELETE, OPTIONS</code>、<code class="inline">Allow-Headers: Content-Type, Authorization, X-Aoss-Ts, X-Aoss-Kid, X-Aoss-Auth, X-Hook-Auth, admin-token, user-token</code>、<code class="inline">Max-Age: 86400</code>；不开启跨域凭据。</li>
                 <li>预检请求 <code class="inline">OPTIONS</code> 由路由前置中间件直接放行，不进入业务逻辑。</li>
                 <li>普通接口按 <code class="inline">application/x-www-form-urlencoded</code> 提交；AI 的 <code class="inline">messages</code>、<code class="inline">tools</code> 等结构化字段以 JSON 字符串提交，由 <code class="inline">Input::PostJson</code> 解析。</li>
             </ul>

@@ -146,6 +146,7 @@ class DnspodRecord extends CommonController
      */
     private function create()
     {
+        AdminAuth::requireSuper();
         $domainId = input('put.domain_id', 0, 'intval');
         if ($domainId <= 0) {
             Ret::Fail(400, null, '缺少参数[domain_id]');
@@ -206,6 +207,7 @@ class DnspodRecord extends CommonController
      */
     private function update()
     {
+        AdminAuth::requireSuper();
         $domainId = input('post.domain_id', 0, 'intval');
         $recordId = input('post.record_id', 0, 'intval');
         if ($domainId <= 0) {
@@ -254,6 +256,7 @@ class DnspodRecord extends CommonController
      */
     private function remove()
     {
+        AdminAuth::requireSuper();
         $domainId = input('param.domain_id', 0, 'intval');
         $recordId = input('param.record_id', 0, 'intval');
         if ($domainId <= 0 || $recordId <= 0) {
@@ -283,6 +286,7 @@ class DnspodRecord extends CommonController
      */
     public function status()
     {
+        AdminAuth::requireSuper();
         $domainId = input('post.domain_id', 0, 'intval');
         $recordId = input('post.record_id', 0, 'intval');
         $status = input('post.status', '');

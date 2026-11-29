@@ -18,7 +18,7 @@ class Agnes extends CommonController
     public function initialize()
     {
         parent::initialize();
-        AdminAuth::requireLogin();
+        AdminAuth::requireSuper();
     }
 
     public function index()
@@ -88,10 +88,13 @@ class Agnes extends CommonController
             Ret::Fail(400, null, 'API 密钥不能为空');
         }
 
+        $baseUrl = Input::Put('base_url', AiAction::getDefaultBaseUrl());
+        AiAction::validateBaseUrl((string)$baseUrl);
+
         AdminAgnesModel::create([
             'name' => $name,
             'api_key' => $apiKey,
-            'base_url' => Input::Put('base_url', AiAction::getDefaultBaseUrl()),
+            'base_url' => $baseUrl,
             'model' => Input::Put('model', AiAction::getDefaultModel()),
             'status' => Input::PutInt('status', 1),
         ]);
@@ -114,7 +117,11 @@ class Agnes extends CommonController
         $data = [];
         if (request()->has('name', 'post')) $data['name'] = Input::Post('name');
         if (request()->has('api_key', 'post')) $data['api_key'] = Input::Post('api_key');
-        if (request()->has('base_url', 'post')) $data['base_url'] = Input::Post('base_url');
+        if (request()->has('base_url', 'post')) {
+            $baseUrl = (string)Input::Post('base_url');
+            AiAction::validateBaseUrl($baseUrl);
+            $data['base_url'] = $baseUrl;
+        }
         if (request()->has('model', 'post')) $data['model'] = Input::Post('model');
         if (request()->has('status', 'post')) $data['status'] = Input::PostInt('status');
 

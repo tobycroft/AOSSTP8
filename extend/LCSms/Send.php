@@ -62,8 +62,8 @@ class Send
 
         if (!(strpos($url, 'https') === FALSE)) {
             //>设置SSLs
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         }
         $response = curl_exec($ch);  //>运行curl
         if ($response === false) {

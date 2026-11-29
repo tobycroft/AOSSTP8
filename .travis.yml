@@ -15,7 +15,7 @@ before_install:
 
 install:
   - composer install --no-dev --no-interaction --ignore-platform-reqs
-  - zip -r --exclude='*.git*' --exclude='*.zip' --exclude='*.travis.yml' ThinkPHP_Core.zip .
+  - zip -r --exclude='.env' --exclude='.github_token' --exclude='*.git*' --exclude='runtime/*' --exclude='.idea/*' --exclude='.workbuddy/*' --exclude='.screenshots/*' --exclude='*.zip' --exclude='*.travis.yml' ThinkPHP_Core.zip .
   - composer require --update-no-dev --no-interaction "topthink/think-image:^1.0"
   - composer require --update-no-dev --no-interaction "topthink/think-migration:^1.0"
   - composer require --update-no-dev --no-interaction "topthink/think-captcha:^1.0"
@@ -25,7 +25,7 @@ install:
   - composer require --update-no-dev --no-interaction "topthink/think-queue:^1.0"
   - composer require --update-no-dev --no-interaction "topthink/think-angular:^1.0"
   - composer require --dev --update-no-dev --no-interaction "topthink/think-testing:^1.0"
-  - zip -r --exclude='*.git*' --exclude='*.zip' --exclude='*.travis.yml' ThinkPHP_Full.zip .
+  - zip -r --exclude='.env' --exclude='.github_token' --exclude='*.git*' --exclude='runtime/*' --exclude='.idea/*' --exclude='.workbuddy/*' --exclude='.screenshots/*' --exclude='*.zip' --exclude='*.travis.yml' ThinkPHP_Full.zip .
 
 script:
   - php think unit

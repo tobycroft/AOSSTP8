@@ -31,7 +31,7 @@ class V3Storage extends CommonController
     public function initialize()
     {
         parent::initialize();
-        AdminAuth::requireLogin();
+        AdminAuth::requireSuper();
     }
 
     public function index()
@@ -143,6 +143,26 @@ class V3Storage extends CommonController
         ConfigCache::flush();
 
         Ret::Success(0, ['upload_salt' => $salt], '上传盐值已重置，该 Bucket 所有未过期的上传 key 立即失效');
+    }
+
+    /**
+     * Bucket 名称：path 为空时会作为落盘目录，必须限定为单个安全目录段。
+     */
+    private function readName(string $method): string
+    {
+        $name = $method === 'put'
+            ? trim((string)Input::Put('name', false))
+            : trim((string)Input::Post('name', false));
+        if ($name === '') {
+            Ret::Fail(400, null, 'Bucket 名称不能为空');
+        }
+        if (mb_strlen($name) > 100) {
+            Ret::Fail(400, null, 'Bucket 名称不能超过 100 个字符');
+        }
+        if (!UploadFolder::isValidName($name)) {
+            Ret::Fail(400, null, 'Bucket 名称不合法：仅允许字母/数字/下划线/连字符，不能包含路径分隔符或其他字符');
+        }
+        return $name;
     }
 
     /**
@@ -299,13 +319,7 @@ class V3Storage extends CommonController
 
     private function create()
     {
-        $name = trim((string)Input::Put('name', false));
-        if ($name === '') {
-            Ret::Fail(400, null, 'Bucket 名称不能为空');
-        }
-        if (mb_strlen($name) > 100) {
-            Ret::Fail(400, null, 'Bucket 名称不能超过 100 个字符');
-        }
+        $name = $this->readName('put');
         $type = $this->readType('put');
         $ossTag = $this->readOssTag($type, 'put');
         $url = $this->readUrl($type, 'put');
@@ -342,14 +356,7 @@ class V3Storage extends CommonController
 
         $data = [];
         if (request()->has('name', 'post')) {
-            $name = trim((string)Input::Post('name', false));
-            if ($name === '') {
-                Ret::Fail(400, null, 'Bucket 名称不能为空');
-            }
-            if (mb_strlen($name) > 100) {
-                Ret::Fail(400, null, 'Bucket 名称不能超过 100 个字符');
-            }
-            $data['name'] = $name;
+            $data['name'] = $this->readName('post');
         }
         if (request()->has('path', 'post')) $data['path'] = $this->readPath('post');
         if (request()->has('ext', 'post')) $data['ext'] = $this->readExt('post');

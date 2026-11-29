@@ -6,6 +6,7 @@ use app\v3\ai\action\AiAction;
 use Input;
 use Ret;
 use think\Exception;
+use think\facade\Log;
 
 class messages extends index
 {
@@ -47,7 +48,8 @@ class messages extends index
             $data = AiAction::messages($this->proc, $messages, $options);
             Ret::Success(0, $data);
         } catch (Exception $e) {
-            Ret::Fail(500, null, $e->getMessage());
+            Log::error('V3 AI messages failed: ' . $e->getMessage());
+            Ret::Fail(500, null, 'AI 服务暂不可用，请稍后重试');
         }
     }
 }

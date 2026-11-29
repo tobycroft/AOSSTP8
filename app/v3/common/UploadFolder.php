@@ -2,6 +2,8 @@
 
 namespace app\v3\common;
 
+use InvalidArgumentException;
+
 /**
  * V3 Bucket 落盘 Path 的规范化与校验
  *
@@ -23,6 +25,15 @@ class UploadFolder
     }
 
     /**
+     * Bucket 名称必须能安全地作为单个落盘目录段。
+     */
+    public static function isValidName(?string $name): bool
+    {
+        $name = trim((string)$name);
+        return $name !== '' && preg_match('/^[A-Za-z0-9_-]+$/D', $name) === 1;
+    }
+
+    /**
      * 校验是否安全。返回 true/false。
      * 空字符串视为合法（表示未配置，回退 Bucket 名称）。
      */
@@ -41,7 +52,7 @@ class UploadFolder
             if ($seg === '' || $seg === '.' || $seg === '..') {
                 return false;
             }
-            if (preg_match('/^[A-Za-z0-9_-]+$/', $seg) !== 1) {
+            if (preg_match('/^[A-Za-z0-9_-]+$/D', $seg) !== 1) {
                 return false;
             }
         }
@@ -49,12 +60,21 @@ class UploadFolder
     }
 
     /**
-     * 落盘用的目录名：已配置则返回规范化值，否则回退到 Bucket 名称。
-     * 调用方应保证入库前已通过 isValid 校验。
+     * 落盘用的目录名：已配置则返回规范化值，否则回退 Bucket 名称。
+     * 历史数据也可能绕过后台校验，因此在最终装配落盘目录时再次拒绝非法值。
      */
     public static function resolve(?string $folder, string $fallback): string
     {
         $folder = self::normalize($folder);
-        return $folder !== '' ? $folder : $fallback;
+        if (!self::isValid($folder)) {
+            throw new InvalidArgumentException('Bucket 落盘目录不合法');
+        }
+        if ($folder !== '') {
+            return $folder;
+        }
+        if (!self::isValidName($fallback)) {
+            throw new InvalidArgumentException('Bucket 落盘目录不合法');
+        }
+        return trim($fallback);
     }
 }

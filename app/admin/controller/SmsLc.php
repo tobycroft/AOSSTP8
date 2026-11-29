@@ -14,7 +14,7 @@ class SmsLc extends CommonController
     public function initialize()
     {
         parent::initialize();
-        AdminAuth::requireLogin();
+        AdminAuth::requireSuper();
     }
 
     public function index()

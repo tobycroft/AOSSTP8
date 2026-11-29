@@ -52,8 +52,8 @@ class Register extends CommonController
         if (empty($username) || strlen($username) < 2) {
             Ret::Fail(400, null, '用户名至少2个字符');
         }
-        if (strlen($password) < 6) {
-            Ret::Fail(400, null, '密码至少6位');
+        if (strlen($password) < 10 || strlen($password) > 256) {
+            Ret::Fail(400, null, '密码长度需为 10~256 个字符');
         }
         if (empty($invite_code)) {
             Ret::Fail(400, null, '请输入邀请码，若没有可用邀请码可询问站长是否还有：' . self::CONTACT_URL);
@@ -98,17 +98,19 @@ class Register extends CommonController
             Ret::Fail(400, null, '邀请码无效、已禁用或可用次数已用完，若邀请码不足可询问站长是否还有：' . self::CONTACT_URL);
         }
 
-        $token = UserAuth::generateToken();
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
         $ip = request()->ip();
 
         $model->save([
             'username' => $username,
-            'password' => password_hash($password, PASSWORD_DEFAULT),
+            'password' => $passwordHash,
             'nickname' => empty($nickname) ? $username : $nickname,
-            'token' => $token,
+            'token' => '',
             'login_ip' => $ip,
             'login_time' => date('Y-m-d H:i:s'),
         ]);
+        $token = UserAuth::generateToken((int)$model->id, $passwordHash);
+        $model->save(['token' => $token]);
 
         // 回填邀请码使用者
         $inviteModel->where('code', '=', $invite_code)->update([
@@ -120,7 +122,7 @@ class Register extends CommonController
 
         // HttpOnly 防脚本读取、SameSite=Lax 阻断跨站表单提交（CSRF）
         setcookie('user_token', $token, [
-            'expires' => time() + 86400,
+            'expires' => time() + UserAuth::tokenTtl(),
             'path' => '/',
             'secure' => request()->isSsl(),
             'httponly' => true,

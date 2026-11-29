@@ -26,7 +26,7 @@ class V3Project extends CommonController
     public function initialize()
     {
         parent::initialize();
-        AdminAuth::requireLogin();
+        AdminAuth::requireSuper();
     }
 
     public function index()

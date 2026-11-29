@@ -35,9 +35,8 @@
     ->before(function () {
     header('Access-Control-Allow-Origin: *');
     header('Access-Control-Max-Age: 86400');
-    header('Access-Control-Allow-Credentials: true');
-    header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: *');
+    header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Aoss-Ts, X-Aoss-Kid, X-Aoss-Auth, X-Hook-Auth, admin-token, user-token');
     if (\think\facade\Request::isOptions()) {
         return false;
     }
@@ -207,9 +206,8 @@
 \think\facade\Route::any(':any', function () {
     header("Access-Control-Allow-Origin: *", true);
     header("Access-Control-Max-Age: 86400", true);
-    header("Access-Control-Allow-Credentials: true", true);
-    header("Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS", true);
-    header("Access-Control-Allow-Headers: *", true);
+    header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS", true);
+    header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Aoss-Ts, X-Aoss-Kid, X-Aoss-Auth, X-Hook-Auth, admin-token, user-token", true);
     if (\think\facade\Request::isOptions()) {
         return false;
     }

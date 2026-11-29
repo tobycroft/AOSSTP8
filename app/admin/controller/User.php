@@ -83,8 +83,8 @@ class User extends CommonController
         if (empty($username)) {
             Ret::Fail(400, null, '用户名不能为空');
         }
-        if (empty($password)) {
-            Ret::Fail(400, null, '密码不能为空');
+        if (strlen((string)$password) < 10 || strlen((string)$password) > 256) {
+            Ret::Fail(400, null, '密码长度需为 10~256 个字符');
         }
 
         $model = new AdminUserModel();
@@ -137,8 +137,8 @@ class User extends CommonController
         }
         if (request()->has('password', 'post')) {
             $newPassword = (string)Input::Post('password');
-            if ($newPassword === '') {
-                Ret::Fail(400, null, '密码不能为空');
+            if (strlen($newPassword) < 10 || strlen($newPassword) > 256) {
+                Ret::Fail(400, null, '密码长度需为 10~256 个字符');
             }
             $data['password'] = password_hash($newPassword, PASSWORD_BCRYPT, ['cost' => 10]);
             // 改密即踢下线：旧 token 的签名基于旧密码，同时清掉库里的唯一 token

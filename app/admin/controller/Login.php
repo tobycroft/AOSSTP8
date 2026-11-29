@@ -119,6 +119,9 @@ class Login extends CommonController
 
     public function logout()
     {
+        if (!request()->isPost()) {
+            Ret::Fail(405, null, '不支持的请求方法');
+        }
         $user = AdminAuth::requireLogin();
         $model = new AdminUserModel();
         $model->api_find_id($user['id'])->save(['token' => '']);

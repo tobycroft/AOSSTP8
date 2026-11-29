@@ -15,7 +15,7 @@ use think\facade\Request;
  * 公开 webhook 入口。
  *
  * 安全边界（2026-11-29 修复）：
- *   - /hook 必须带 X-Hook-Auth（或 auth 参数），密钥取自 system_param.hook_auth_key；
+ *   - /hook 必须带 X-Hook-Auth，密钥取自 system_param.hook_auth_key；
  *   - /github 必须带有效的 X-Hub-Signature-256，密钥优先 system_param.hook_github_secret，
  *     兼容使用 system_param.hook_auth_key（GitHub Webhook 里填 Aoss 的 key 也能通过）；
  *   - 下游 aapanel 的 param 只从 ao_hook 配置读取，绝不接受 URL 覆盖（会被当命令执行）；
@@ -170,14 +170,11 @@ class push extends CommonController
     {
         $configured = $this->configuredSecret('hook_auth_key', 'HOOK_AUTH_KEY');
         $provided = trim((string)Request::header('X-Hook-Auth', ''));
-        if ($provided === '') {
-            $provided = trim((string)Input::Get('auth', false));
-        }
         if ($configured === '' || $provided === '' || !hash_equals($configured, $provided)) {
             if ($configured === '') {
                 $reason = '服务端未配置 hook_auth_key';
             } elseif ($provided === '') {
-                $reason = '缺少 X-Hook-Auth 或 auth 参数';
+                $reason = '缺少 X-Hook-Auth';
             } else {
                 $reason = 'Hook 鉴权密钥不匹配';
             }

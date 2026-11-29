@@ -42,7 +42,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC"
         </div>
         <div class="form-group">
             <label>密码</label>
-            <input type="password" id="password" name="password" placeholder="请输入密码（至少6位）" required>
+            <input type="password" id="password" name="password" placeholder="请输入密码（至少10位）" minlength="10" maxlength="256" required>
         </div>
         <div class="form-group">
             <label>昵称（选填）</label>
@@ -90,7 +90,7 @@ document.getElementById('submitBtn').onclick = function() {
     if (!inviteCode) { alert('请填写邀请码；若邀请码次数不足，可询问站长是否还有：https://t.me/gvnull'); return; }
     if (!username || !password || !code) { alert('请填写完整信息'); return; }
     if (username.length < 2) { alert('用户名至少2个字符'); return; }
-    if (password.length < 6) { alert('密码至少6位'); return; }
+    if (password.length < 10 || password.length > 256) { alert('密码长度需为 10~256 个字符'); return; }
     var errorMsg = document.getElementById('errorMsg');
     errorMsg.style.display = 'none';
     var btn = this;

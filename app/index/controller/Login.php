@@ -38,10 +38,14 @@ class Login extends CommonController
 
     private function doLogin()
     {
-        $username = Input::Post('username');
-        $password = Input::Post('password');
+        $username = (string)Input::Post('username');
+        $password = (string)Input::Post('password');
         $code = Input::Post('code', false);
         $ip = request()->ip();
+
+        if ($username === '' || strlen($username) > 64 || $password === '' || strlen($password) > 256) {
+            Ret::Fail(401, ['need_captcha' => true], '用户名或密码错误');
+        }
 
         // 登录失败 ≥1 次的 IP 强制校验验证码；无失败记录时不校验
         $needCaptcha = LoginGuard::needCaptcha($ip);
@@ -96,7 +100,7 @@ class Login extends CommonController
         // 登录成功：清除该 IP 的失败状态，下次登录无需验证码
         LoginGuard::clear($ip);
 
-        $token = UserAuth::generateToken();
+        $token = UserAuth::generateToken((int)$user['id'], (string)$user['password']);
 
         $user->save([
             'token' => $token,
@@ -109,7 +113,7 @@ class Login extends CommonController
 
         // HttpOnly 防脚本读取、SameSite=Lax 阻断跨站表单提交（CSRF）
         setcookie('user_token', $token, [
-            'expires' => time() + 86400,
+            'expires' => time() + UserAuth::tokenTtl(),
             'path' => '/',
             'secure' => request()->isSsl(),
             'httponly' => true,
@@ -146,6 +150,9 @@ class Login extends CommonController
 
     public function logout()
     {
+        if (!request()->isPost()) {
+            Ret::Fail(405, null, '不支持的请求方法');
+        }
         $user = UserAuth::getLoginUser();
         if (!empty($user)) {
             $model = new UserModel();

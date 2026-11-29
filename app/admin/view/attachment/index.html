@@ -42,7 +42,7 @@
             <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$item.ip}">{$item.ip}</td>
             <td>{$item.create_time}</td>
             <td>
-                <button class="btn btn-sm btn-edit" onclick="openEdit({$item.id}, '{$item.name}' , '{$item.token}' , '{$item.ip}' )">编辑</button>
+                <button class="btn btn-sm btn-edit" data-id="{$item.id}" data-name="{$item.name|htmlspecialchars|raw}" data-token="{$item.token|htmlspecialchars|raw}" data-ip="{$item.ip|htmlspecialchars|raw}">编辑</button>
                 <button class="btn btn-sm btn-del" onclick="doDelete({$item.id})">删除</button>
             </td>
         </tr>
@@ -127,6 +127,11 @@ function openEdit(id, name, token, ip) {
     document.getElementById('formIp').value = ip || '';
     document.getElementById('attachModal').classList.add('show');
 }
+document.querySelectorAll('.btn-edit').forEach(function(button) {
+    button.addEventListener('click', function() {
+        openEdit(button.dataset.id, button.dataset.name || '', button.dataset.token || '', button.dataset.ip || '');
+    });
+});
 function submitForm() {
     var id = document.getElementById('editId').value;
     var name = document.getElementById('formName').value;

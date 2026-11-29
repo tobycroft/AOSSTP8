@@ -13,7 +13,7 @@
     <h2>管理员登录日志</h2>
     <form method="get" action="/admin/login_log" style="display:flex;gap:8px;align-items:center;">
         {if $result != 'all'}<input type="hidden" name="result" value="{$result}">{/if}
-        <input type="text" name="search" value="{$search}" placeholder="搜索用户名 / IP" style="padding:8px 10px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--text);font-size:14px;outline:none;">
+        <input type="text" name="search" value="{$search|htmlspecialchars|raw}" placeholder="搜索用户名 / IP" style="padding:8px 10px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--text);font-size:14px;outline:none;">
         <button type="submit" class="btn btn-primary">搜索</button>
     </form>
 </div>
@@ -40,9 +40,9 @@
     </div>
 </div>
 <div class="tab-bar">
-    <a class="tab-item {if $result=='all'}active{/if}" href="/admin/login_log{if $search}?search={$search}{/if}">全部 ({$stats.total})</a>
-    <a class="tab-item {if $result=='success'}active{/if}" href="/admin/login_log?result=success{if $search}&search={$search}{/if}">成功 ({$stats.success})</a>
-    <a class="tab-item {if $result=='fail'}active{/if}" href="/admin/login_log?result=fail{if $search}&search={$search}{/if}">失败 ({$stats.fail})</a>
+    <a class="tab-item {if $result=='all'}active{/if}" href="/admin/login_log{if $search}?search={$search|htmlspecialchars|raw}{/if}">全部 ({$stats.total})</a>
+    <a class="tab-item {if $result=='success'}active{/if}" href="/admin/login_log?result=success{if $search}&search={$search|htmlspecialchars|raw}{/if}">成功 ({$stats.success})</a>
+    <a class="tab-item {if $result=='fail'}active{/if}" href="/admin/login_log?result=fail{if $search}&search={$search|htmlspecialchars|raw}{/if}">失败 ({$stats.fail})</a>
 </div>
 <table>
     <thead>
@@ -63,11 +63,11 @@
         <tr>
             <td>{$item.id}</td>
             <td>{$item.user_id}</td>
-            <td>{$item.username}</td>
-            <td>{$item.ip}</td>
+            <td>{$item.username|htmlspecialchars|raw}</td>
+            <td>{$item.ip|htmlspecialchars|raw}</td>
             <td>{if $item.success == 1}<span class="status-badge success">成功</span>{else/}<span class="status-badge fail">失败</span>{/if}</td>
-            <td>{$item.reason}</td>
-            <td>{if $item.success == 1}<span style="color:var(--text-muted);">-</span>{else/}{$item.password}{/if}</td>
+            <td>{$item.reason|htmlspecialchars|raw}</td>
+            <td>{if $item.success == 1}<span style="color:var(--text-muted);">-</span>{else/}{$item.password|htmlspecialchars|raw}{/if}</td>
             <td>{$item.create_time}</td>
             <td>
                 <button class="btn btn-sm btn-del" onclick="doDelete({$item.id})">删除</button>

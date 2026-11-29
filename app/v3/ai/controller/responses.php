@@ -6,6 +6,7 @@ use app\v3\ai\action\AiAction;
 use Input;
 use Ret;
 use think\Exception;
+use think\facade\Log;
 
 class responses extends index
 {
@@ -50,7 +51,8 @@ class responses extends index
             $data = AiAction::responses($this->proc, $input_data, $options);
             Ret::Success(0, $data);
         } catch (Exception $e) {
-            Ret::Fail(500, null, $e->getMessage());
+            Log::error('V3 AI responses failed: ' . $e->getMessage());
+            Ret::Fail(500, null, 'AI 服务暂不可用，请稍后重试');
         }
     }
 }

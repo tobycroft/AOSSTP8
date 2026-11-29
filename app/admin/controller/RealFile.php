@@ -152,6 +152,7 @@ class RealFile extends CommonController
      */
     public function hardDelete()
     {
+        AdminAuth::requireSuper();
         $idArr = $this->readIds();
         $result = RealFileService::hardDelete($idArr);
         $this->respond($result, '已彻底删除');

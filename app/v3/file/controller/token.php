@@ -25,16 +25,16 @@ use think\facade\Db;
  *   - type=local 存本站，type=oss 传远程（凭据 oss_tag → ao_oss_aliyun）
  *
  * 签发的上传凭证为无状态 key，不再落 ao_attachment_token：
- *   base64("{ip}|{end}|{kid}|{bucket_id}|{md5(sha256({ip}|{end}|{kid}|{bucket_id}|{secret}))}")
+ *   base64("{ip}|{end}|{kid}|{bucket_id}|{nonce}|{md5(sha256({ip}|{end}|{kid}|{bucket_id}|{nonce}|{secret}|{salt}))}")
  * 直传阶段由 v3/file/index 验签后从 key 中取 kid / bucket_id 定位项目与 Bucket，
- * 消除高频 UPDATE ao_attachment_token 带来的行锁开销。MD5 秒传仍沿用全局去重：
- * 相同文件只保留一份，返回先命中的 path（用户确认可接受跨项目命中）。
+ * 消除高频 UPDATE ao_attachment_token 带来的行锁开销。MD5 秒传只查询当前项目已授权的
+ * Bucket，不再跨项目或跨 Bucket 返回其他附件的元数据和地址。
  *
- * 六个接口（含 V1/V2 的 md5 反查能力）：
+ * 文件查询接口（含 V1/V2 的 md5 反查能力）：
  *   POST /v3/file/token/create          换取临时 token
  *   POST /v3/file/token/upload_url      换取临时 token + 完整上传地址
  *   POST /v3/file/token/upload_url_hash 换取临时 token + hash 模式上传地址
- *   POST /v3/file/token/md5_check       秒传前置：按 md5 查系统内是否已有文件（跨项目）
+ *   POST /v3/file/token/md5_check       秒传前置：按 md5 查询当前 Bucket 是否已有文件
  *   POST /v3/file/token/hash_query      按 md5 查询已上传文件完整信息
  *   POST /v3/file/token/md5             按 md5 反查文件完整地址（同 V1 search::md5）
  *   POST /v3/file/token/md5s            按 md5 批量反查文件完整地址（同 V1 search::md5s）
@@ -174,7 +174,7 @@ class token extends CommonController
     }
 
     /**
-     * 秒传前置查询：md5 是否已在本系统存在（跨项目，仅 V3 未软删文件）
+     * 秒传前置查询：md5 是否已在当前项目、当前 Bucket 存在（仅 V3 未软删文件）
      *
      * 未命中返回 exists=false（而不是 404），方便 SDK 直接分支：
      * 命中直接拿 path/url 当秒传成功，未命中再申请 token 走标准上传。
@@ -193,7 +193,7 @@ class token extends CommonController
             Ret::Fail(400, null, 'md5格式不正确');
         }
 
-        $file = $this->findUploadedGlobal($md5);
+        $file = $this->findUploaded($md5);
         if (empty($file)) {
             Ret::Success(0, [
                 'exists' => false,
@@ -338,36 +338,27 @@ class token extends CommonController
     }
 
     /**
-     * 秒传用：全局（跨项目）按 md5 取一条未软删的 V3 附件
+     * 按 md5 取当前 Bucket 下已上传的附件行
      *
-     * 用户确认相同文件只保留一份，跨项目命中也可直接返回既有 path。
-     * 只认 V3 活跃行：回收站文件（is_deleted=1）不算命中，避免返回失效地址。
-     *
-     * @return array 附件行，未命中为 []
+     * 分组键可能由同项目的多个 Bucket 共享，必须继续按 path 前缀过滤，
+     * 确保秒传及 md5/hash 查询不会跨 Bucket 返回附件。
      */
-    public static function findUploadedGlobal(string $md5): array
-    {
-        $md5 = strtolower(trim($md5));
-        if ($md5 === '') {
-            return [];
-        }
-        return Db::name('ao_attachment')
-            ->where('md5', $md5)
-            ->where('tag', 'v3')
-            ->where('is_deleted', 0)
-            ->order('id', 'asc')
-            ->findOrEmpty();
-    }
-
-    /** 按 md5 取本 Bucket 下已上传的附件行 */
     private function findUploaded(string $md5): array
     {
-        return Db::name('ao_attachment')
+        $rows = Db::name('ao_attachment')
             ->where('md5', $md5)
             ->where('token', $this->groupKey())
             ->where('tag', 'v3')
             ->where('is_deleted', 0)
-            ->findOrEmpty();
+            ->order('id', 'asc')
+            ->select()
+            ->toArray();
+        foreach ($rows as $row) {
+            if (AttachmentDeliveryService::pathBelongsToBucket($this->bucket, (string)($row['path'] ?? ''))) {
+                return $row;
+            }
+        }
+        return [];
     }
 
     /** 按 id / md5 定位当前 Bucket 下的附件（取件码签发用） */
@@ -411,8 +402,8 @@ class token extends CommonController
      */
     private function decorateFile(array $file, int $ttl = 0): array
     {
-        // 跨项目命中时不能用当前 Bucket 的域名拼旧 path；按 path 前缀反查真实 Bucket。
-        // 找不到时（历史数据/关联已删）才回退当前 Bucket。
+        // 按 token + path 反查附件实际所属 Bucket，兼容历史分组键与 Bucket 配置变更；
+        // 未匹配时（历史数据/关联已删）才回退当前 Bucket。
         $bucket = V3StorageProjectModel::api_match_by_path(
             (string)($file['token'] ?? ''),
             (string)($file['path'] ?? '')

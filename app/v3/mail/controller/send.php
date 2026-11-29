@@ -169,7 +169,7 @@ class send extends index
             $log['success'] = 0;
             $log['error'] = $e->getMessage();
             MailAction::writeLog($log);
-            Ret::Fail(500, null, $e->getMessage());
+            Ret::Fail(500, null, '邮件发送失败，请稍后重试');
         }
     }
 }

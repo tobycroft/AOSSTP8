@@ -109,11 +109,12 @@ class AdminAuth
     {
         $header = request()->header('admin-token', '');
         $token = is_string($header) ? trim($header) : '';
-        if ($token === '') {
+        $cookieAuth = $token === '';
+        if ($cookieAuth) {
             $token = trim((string)($_COOKIE['admin_token'] ?? ''));
-        }
-        if ($token === '') {
-            return [];
+            if ($token === '' || !self::validCookieOrigin()) {
+                return [];
+            }
         }
 
         $model = new AdminUserModel();
@@ -131,6 +132,27 @@ class AdminAuth
         }
 
         return $userData;
+    }
+
+    private static function validCookieOrigin(): bool
+    {
+        if (request()->isGet() || request()->isOptions() || request()->method(true) === 'HEAD') {
+            return true;
+        }
+        $origin = trim((string)request()->header('Origin', ''));
+        if ($origin === '') {
+            return false;
+        }
+        $parts = parse_url($origin);
+        if (!is_array($parts) || empty($parts['host'])) {
+            return false;
+        }
+        $scheme = request()->isSsl() ? 'https' : 'http';
+        $port = (int)($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        $requestPort = request()->port() ?: ($scheme === 'https' ? 443 : 80);
+        return strtolower((string)$parts['scheme']) === $scheme
+            && strtolower((string)$parts['host']) === strtolower(request()->host(true))
+            && $port === $requestPort;
     }
 
     /**

@@ -25,6 +25,26 @@ TOKEN=$(cat "$TOKEN_FILE")
 mkdir -p "$APP_ROOT"
 cd "$APP_ROOT"
 
+if [ ! -f .env ]; then
+    echo "Environment file not found: $APP_ROOT/.env"
+    exit 1
+fi
+
+set_env_value() {
+    local key="$1"
+    local value="$2"
+    if grep -qE "^[[:space:]]*${key}[[:space:]]*=" .env; then
+        sed -i -E "s|^[[:space:]]*${key}[[:space:]]*=.*$|${key} = ${value}|" .env
+    else
+        printf '%s = %s\n' "$key" "$value" >> .env
+    fi
+}
+
+set_env_value APP_DEBUG false
+set_env_value APP_SHOW_ERROR_MSG false
+chown 1000:1000 .env
+chmod 600 .env
+
 # ========================
 # 获取最新 release
 # ========================

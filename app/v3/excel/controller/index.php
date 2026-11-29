@@ -2,9 +2,14 @@
 
 namespace app\v3\excel\controller;
 
+use app\v1\file\model\AttachmentModel;
 use app\v3\common\V3EnvelopeAuth;
+use app\v3\file\service\AttachmentDeliveryService;
 use app\v3\project\model\V3ProjectModel;
+use app\v3\storage\model\V3StorageModel;
+use app\v3\storage\model\V3StorageProjectModel;
 use BaseController\CommonController;
+use Input;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -22,12 +27,30 @@ class index extends CommonController
 {
     use V3EnvelopeAuth;
 
+    /** 本次请求解析到的已授权 Bucket */
+    protected array $bucket = [];
+
     public function initialize()
     {
         set_time_limit(0);
         parent::initialize();
 
         $this->envelopeAuth(fn(string $kid) => V3ProjectModel::api_find_kid($kid), 'v3_excel_rl:');
+
+        // 附件与解析缓存都必须限制在当前项目已授权的 Bucket 内
+        $projectId = (int)($this->proc['id'] ?? 0);
+        $bucketParam = (string)Input::Combi('bucket', false);
+        $bucket = V3StorageProjectModel::api_resolve($projectId, $bucketParam);
+        if (empty($bucket)) {
+            if ($bucketParam !== '') {
+                Ret::Fail(403, null, '无权使用该 Bucket，或该 Bucket 未绑定当前项目');
+            }
+            if (!empty(V3StorageProjectModel::api_buckets($projectId))) {
+                Ret::Fail(403, null, '该项目未设置默认 Bucket，请在请求中指定 bucket，或在后台「存储项目」设置默认 Bucket');
+            }
+            Ret::Fail(403, null, '项目未配置存储，请在后台「存储项目」为该项目关联 Bucket');
+        }
+        $this->bucket = $bucket;
     }
 
     /** create_file 落盘目录（相对 public） */
@@ -101,11 +124,14 @@ class index extends CommonController
     /** 按已上传附件的 md5 解析（仅本地文件） */
     public function md5()
     {
-        $md5 = input('md5');
-        if (!$md5) {
+        $md5 = strtolower(trim((string)input('md5')));
+        if ($md5 === '') {
             Ret::Fail(400, null, 'md5');
         }
-        $reader = $this->loadAttachment((string)$md5);
+        if (preg_match('/^[0-9a-f]{32}$/', $md5) !== 1) {
+            Ret::Fail(400, null, 'md5格式不正确');
+        }
+        $reader = $this->loadAttachment($md5);
         $this->extracted($reader);
     }
 
@@ -139,12 +165,46 @@ class index extends CommonController
     }
 
     /**
-     * 按附件 md5 定位本地文件并加载；本地缺失时从本站 /upload 回源取回
+     * 按 md5 查询当前项目、当前 Bucket 内的未软删 V3 附件
+     *
+     * token 可能按项目共享，因此还必须校验 path 的 Bucket 前缀，避免同项目跨 Bucket 命中。
+     * @return array 附件行，未命中或 md5 非法时为 []
+     */
+    protected function findAttachmentInBucket(string $md5): array
+    {
+        $md5 = strtolower(trim($md5));
+        if (preg_match('/^[0-9a-f]{32}$/', $md5) !== 1) {
+            return [];
+        }
+
+        $rows = AttachmentModel::where('md5', $md5)
+            ->where('token', V3StorageModel::api_group_key((int)$this->bucket['id']))
+            ->where('tag', 'v3')
+            ->where('is_deleted', 0)
+            ->order('id', 'asc')
+            ->select()
+            ->toArray();
+        foreach ($rows as $row) {
+            if (AttachmentDeliveryService::pathBelongsToBucket($this->bucket, (string)($row['path'] ?? ''))) {
+                return $row;
+            }
+        }
+        return [];
+    }
+
+    /** ao_excel.project 缓存键：同一项目按 Bucket 隔离 */
+    protected function excelCacheProject(): string
+    {
+        return $this->kid . ':bucket:' . (int)$this->bucket['id'];
+    }
+
+    /**
+     * 按附件 md5 定位当前 Bucket 的本地文件并加载
      * @return Spreadsheet
      */
     protected function loadAttachment(string $md5): Spreadsheet
     {
-        $file_info = \app\v1\file\model\AttachmentModel::where('md5', $md5)->find();
+        $file_info = $this->findAttachmentInBucket($md5);
         if (!$file_info || !file_exists('./upload/' . $file_info['path'])) {
             Ret::Fail(404, null, '文件未被上传或不属于本系统');
         }

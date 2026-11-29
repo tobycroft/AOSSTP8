@@ -34,4 +34,7 @@ return [
 
     // 后台登录 token 服务端有效期（秒），最小 60 秒
     'admin_token_ttl'  => max(60, (int)env('ADMIN_TOKEN_TTL', 86400)),
+
+    // 门户登录 token 服务端有效期（秒），最小 60 秒
+    'user_token_ttl'   => max(60, (int)env('USER_TOKEN_TTL', 86400)),
 ];
