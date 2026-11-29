@@ -42,6 +42,7 @@ class CommonController extends BaseController
             'activeItem' => $activeItem,
         ]);
 
+        View::config(['view_path' => app_path('admin/view') . DIRECTORY_SEPARATOR]);
         View::assign($data);
 
         return response(View::fetch($template));

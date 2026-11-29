@@ -39,7 +39,14 @@ class Layout
             'title' => '门户用户',
             'items' => [
                 'invite_code' => ['label' => '邀请码管理', 'url' => '/admin/invite_code'],
+                'portal_user' => ['label' => '用户列表', 'url' => '/admin/portal_user'],
                 'portal_login_log' => ['label' => '登录记录', 'url' => '/admin/portal_login_log'],
+            ],
+        ],
+        'captcha' => [
+            'title' => '验证码管理',
+            'items' => [
+                'captcha_gallery' => ['label' => '验证码展示', 'url' => '/admin/captcha_gallery'],
             ],
         ],
         'storage' => [

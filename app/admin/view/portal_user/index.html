@@ -1,0 +1,82 @@
+{extend name="layout/base" /}
+{block name="content"}
+<style>
+.stat-row { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.stat-card { flex: 1; min-width: 150px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; box-shadow: var(--shadow); }
+.stat-card .label { color: var(--text-muted); font-size: 13px; margin-bottom: 6px; }
+.stat-card .value { color: var(--text-strong); font-size: 22px; font-weight: 600; line-height: 1.2; }
+.stat-card .sub { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+.stat-card.ok .value { color: var(--badge-success-text); }
+.stat-card.danger .value { color: var(--badge-danger-text); }
+</style>
+<div class="toolbar">
+    <h2>门户用户列表</h2>
+    <form method="get" action="/admin/portal_user" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" name="search" value="{$search|htmlspecialchars|raw}" placeholder="搜索用户名 / 昵称 / 邮箱 / 手机号" style="padding:8px 10px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--text);font-size:14px;outline:none;">
+        <select name="status" style="padding:8px 10px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--text);font-size:14px;outline:none;">
+            <option value="all" {if $status=='all'}selected{/if}>全部状态</option>
+            <option value="enabled" {if $status=='enabled'}selected{/if}>正常</option>
+            <option value="disabled" {if $status=='disabled'}selected{/if}>禁用</option>
+        </select>
+        <button type="submit" class="btn btn-primary">搜索</button>
+    </form>
+</div>
+<div class="stat-row">
+    <div class="stat-card">
+        <div class="label">用户总数</div>
+        <div class="value">{$stats.total}</div>
+        <div class="sub">全部门户用户</div>
+    </div>
+    <div class="stat-card ok">
+        <div class="label">正常</div>
+        <div class="value">{$stats.enabled}</div>
+        <div class="sub">允许登录</div>
+    </div>
+    <div class="stat-card danger">
+        <div class="label">禁用</div>
+        <div class="value">{$stats.disabled}</div>
+        <div class="sub">禁止登录</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">今日新增</div>
+        <div class="value">{$stats.today}</div>
+        <div class="sub">今日注册用户</div>
+    </div>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>用户名</th>
+            <th>昵称</th>
+            <th>邮箱</th>
+            <th>手机号</th>
+            <th>状态</th>
+            <th>最近登录IP</th>
+            <th>最近登录时间</th>
+            <th>注册时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        {foreach $list as $item}
+        <tr>
+            <td>{$item.id}</td>
+            <td>{$item.username|htmlspecialchars|raw}</td>
+            <td>{$item.nickname|htmlspecialchars|raw}</td>
+            <td>{$item.email|htmlspecialchars|raw}</td>
+            <td>{$item.phone|htmlspecialchars|raw}</td>
+            <td>{if $item.status == 1}<span class="status-badge success">正常</span>{else/}<span class="status-badge fail">禁用</span>{/if}</td>
+            <td>{$item.login_ip|htmlspecialchars|raw}</td>
+            <td>{$item.login_time|htmlspecialchars|raw}</td>
+            <td>{$item.date|htmlspecialchars|raw}</td>
+        </tr>
+        {/foreach}
+        {if empty($list)}
+        <tr>
+            <td colspan="9" style="text-align:center;color:var(--text-muted);">暂无用户</td>
+        </tr>
+        {/if}
+    </tbody>
+</table>
+{$pagination|raw}
+{/block}

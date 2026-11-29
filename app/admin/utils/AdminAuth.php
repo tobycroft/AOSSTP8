@@ -126,7 +126,7 @@ class AdminAuth
             return [];
         }
 
-        $userData = $user->toArray();
+        $userData = $user->getData();
         if (!self::verifyToken($token, $userData)) {
             return [];
         }

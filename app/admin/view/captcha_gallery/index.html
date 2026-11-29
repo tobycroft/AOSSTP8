@@ -1,0 +1,87 @@
+{extend name="layout/base" /}
+{block name="content"}
+<style>
+.stat-row { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.stat-card { flex: 1; min-width: 150px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; box-shadow: var(--shadow); }
+.stat-card .label { color: var(--text-muted); font-size: 13px; margin-bottom: 6px; }
+.stat-card .value { color: var(--text-strong); font-size: 22px; font-weight: 600; line-height: 1.2; }
+.stat-card .sub { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+.stat-card.ok .value { color: var(--badge-success-text); }
+.stat-card.danger .value { color: var(--badge-danger-text); }
+.code-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+</style>
+<div class="toolbar">
+    <h2>验证码展示</h2>
+    <form method="get" action="/admin/captcha_gallery" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" name="search" value="{$search|htmlspecialchars|raw}" placeholder="搜索 ident / 答案" style="padding:8px 10px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--text);font-size:14px;outline:none;">
+        <select name="type" style="padding:8px 10px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--text);font-size:14px;outline:none;">
+            <option value="all">全部类型</option>
+            {foreach $types as $key => $label}
+            <option value="{$key}" {if $type==$key}selected{/if}>{$label}</option>
+            {/foreach}
+        </select>
+        <select name="status" style="padding:8px 10px;border:1px solid var(--border-strong);border-radius:4px;background:var(--bg-surface);color:var(--text);font-size:14px;outline:none;">
+            <option value="all">全部状态</option>
+            <option value="active" {if $status=='active'}selected{/if}>有效</option>
+            <option value="expired" {if $status=='expired'}selected{/if}>已过期</option>
+        </select>
+        <button type="submit" class="btn btn-primary">搜索</button>
+    </form>
+</div>
+<div class="stat-row">
+    <div class="stat-card">
+        <div class="label">验证码总数</div>
+        <div class="value">{$stats.total}</div>
+        <div class="sub">数据库中全部记录</div>
+    </div>
+    <div class="stat-card ok">
+        <div class="label">有效</div>
+        <div class="value">{$stats.active}</div>
+        <div class="sub">仍在有效期内</div>
+    </div>
+    <div class="stat-card danger">
+        <div class="label">已过期</div>
+        <div class="value">{$stats.expired}</div>
+        <div class="sub">超出有效期</div>
+    </div>
+    <div class="stat-card">
+        <div class="label">今日生成</div>
+        <div class="value">{$stats.today}</div>
+        <div class="sub">今日新增记录</div>
+    </div>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>类型</th>
+            <th>答案</th>
+            <th>状态</th>
+            <th>错误次数</th>
+            <th>ident</th>
+            <th>生成时间</th>
+            <th>更新时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        {foreach $list as $item}
+        <tr>
+            <td>{$item.id}</td>
+            <td>{$item.type_label|htmlspecialchars|raw}</td>
+            <td class="code-text">{if $item.answer != ''}{$item.answer|htmlspecialchars|raw}{else/}<span style="color:var(--text-muted);">仅保存 Hash</span>{/if}</td>
+            <td>{if $item.active}<span class="status-badge success">有效</span>{else/}<span class="status-badge fail">已过期</span>{/if}</td>
+            <td>{$item.error_count}</td>
+            <td class="code-text" style="max-width:260px;">{$item.ident|htmlspecialchars|raw}</td>
+            <td>{$item.date|htmlspecialchars|raw}</td>
+            <td>{$item.change_date|htmlspecialchars|raw}</td>
+        </tr>
+        {/foreach}
+        {if empty($list)}
+        <tr>
+            <td colspan="8" style="text-align:center;color:var(--text-muted);">暂无验证码记录</td>
+        </tr>
+        {/if}
+    </tbody>
+</table>
+{$pagination|raw}
+{/block}
