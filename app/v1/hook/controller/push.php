@@ -212,7 +212,11 @@ class push extends CommonController
     {
         $this->requireGithubSignature();
 
-        $in = Input::Post('payload');
+        // GitHub 两种 Content-Type 都要兼容：
+        //   - application/x-www-form-urlencoded：payload 作为表单字段（GitHub 默认）
+        //   - application/json：body 是纯 JSON，没有 payload 字段，此时必须走 rawBody fallback
+        // must_have 必须为 false，否则 JSON 模式下 Input::Post 会直接 400 退出，fallback 走不到。
+        $in = Input::Post('payload', false);
         $payload = json_decode($in, 1);
         if (!is_array($payload) && $this->rawBody !== '') {
             $payload = json_decode($this->rawBody, 1);
