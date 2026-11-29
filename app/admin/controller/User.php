@@ -136,7 +136,13 @@ class User extends CommonController
             $data['status'] = Input::PostInt('status');
         }
         if (request()->has('password', 'post')) {
-            $data['password'] = password_hash(Input::Post('password'), PASSWORD_BCRYPT, ['cost' => 10]);
+            $newPassword = (string)Input::Post('password');
+            if ($newPassword === '') {
+                Ret::Fail(400, null, '密码不能为空');
+            }
+            $data['password'] = password_hash($newPassword, PASSWORD_BCRYPT, ['cost' => 10]);
+            // 改密即踢下线：旧 token 的签名基于旧密码，同时清掉库里的唯一 token
+            $data['token'] = '';
         }
 
         // 不允许停用最后一个启用中的超管，否则后台再没人能管

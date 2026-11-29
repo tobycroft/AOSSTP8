@@ -31,4 +31,7 @@ return [
     // 开启后异常页会输出异常消息（含文件路径等细节），生产环境必须为 false。
     // 注意：APP_DEBUG=true 时 TP 会直接走调试渲染、绕过此开关，生产同样必须关闭。
     'show_error_msg'   => (bool)env('APP_SHOW_ERROR_MSG', false),
+
+    // 后台登录 token 服务端有效期（秒），最小 60 秒
+    'admin_token_ttl'  => max(60, (int)env('ADMIN_TOKEN_TTL', 86400)),
 ];

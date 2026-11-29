@@ -29,7 +29,7 @@ class Login extends CommonController
         }
         // 验证码仅在风控要求时必需，此处不做必填校验
         $code = Input::Post('code', false);
-        $ip = request()->ip();
+        $ip = AdminAuth::clientIp();
 
         // fail2ban：该 IP 在 24 小时内失败满 5 次后锁定一天，直接拒绝且不再写日志，
         // 避免攻击者继续尝试时不断续期锁定。
@@ -85,7 +85,7 @@ class Login extends CommonController
             Ret::Fail(401, ['need_captcha' => true], '登录失败');
         }
 
-        $token = AdminAuth::generateToken();
+        $token = AdminAuth::generateToken((int)$user['id'], $ip, (string)$user['password']);
 
         $user->save([
             'token' => $token,
@@ -97,7 +97,7 @@ class Login extends CommonController
 
         // HttpOnly 防脚本读取、SameSite=Lax 阻断跨站表单提交（CSRF）
         setcookie('admin_token', $token, [
-            'expires' => time() + 86400,
+            'expires' => time() + AdminAuth::tokenTtl(),
             'path' => '/',
             'secure' => request()->isSsl(),
             'httponly' => true,
