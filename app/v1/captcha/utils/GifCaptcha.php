@@ -87,6 +87,15 @@ class GifCaptcha
 
                 $im = imagecreate($this->imageW, $this->imageH);
                 imagecolorallocate($im, $this->bg[0], $this->bg[1], $this->bg[2]);
+                foreach ([2 => 30, 1 => 60] as $trail => $opacity) {
+                    $trailFrame = $frame - $trail;
+                    if ($trailFrame < 0) {
+                        continue;
+                    }
+                    $trailStart = $trailFrame * $columnsPerFrame * $columnWidth;
+                    $trailWidth = min($columnsPerFrame * $columnWidth, $this->imageW - $trailStart);
+                    imagecopymerge($im, $master, $trailStart, 0, $trailStart, 0, $trailWidth, $this->imageH, $opacity);
+                }
                 imagecopy($im, $master, $start, 0, $start, 0, $width, $this->imageH);
 
                 ob_start();
