@@ -9,7 +9,7 @@ use BaseController\CommonController;
 class Captcha extends CommonController
 {
     /**
-     * 后台登录验证码：与门户一致的多帧动态 GIF。
+     * 后台登录验证码：快速逐帧动态 GIF（gif_fast）。
      *
      * GifCaptcha 只负责出图，落库与 cookie 由调用方完成（门户 captcha/gif 同款写法）。
      */
@@ -22,9 +22,8 @@ class Captcha extends CommonController
             'useCurve' => true,
             'useNoise' => true,
             'bg' => [243, 251, 254],
-            'renderMode' => 'persistence',
-            'columnWidth' => 6,
-            'frameDelay' => 3,
+            'renderMode' => 'character',
+            'frameDelay' => 50,
         ];
 
         $capt = new GifCaptcha($config);
