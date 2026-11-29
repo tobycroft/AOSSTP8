@@ -139,7 +139,7 @@ class gif extends CommonController
         if (Input::Post('mode') === 'persistence') {
             $config['renderMode'] = 'persistence';
             $config['columnWidth'] = 1;
-            $config['frameDelay'] = 1;
+            $config['frameDelay'] = 3;
         }
 
         $capt = new \app\v1\captcha\utils\GifCaptcha($config);

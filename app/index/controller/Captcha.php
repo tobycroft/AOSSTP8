@@ -19,7 +19,7 @@ class Captcha extends CommonController
             'bg' => [243, 251, 254],
             'renderMode' => 'persistence',
             'columnWidth' => 1,
-            'frameDelay' => 1,
+            'frameDelay' => 3,
         ];
 
         $capt = new GifCaptcha($config);

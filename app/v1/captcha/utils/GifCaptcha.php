@@ -19,7 +19,7 @@ class GifCaptcha
     protected int $frameDelay = 100;
     protected string $renderMode = 'character';
     protected int $columnWidth = 1;
-    protected int $persistenceFrames = 8;
+    protected int $persistenceFrames = 20;
     protected bool $useNoise = true;
     protected bool $useCurve = true;
 
@@ -73,16 +73,21 @@ class GifCaptcha
                 imagettftext($master, $this->fontSize, $angle, $x, $y, $color, $fontttf, $char);
             }
 
-            // 交错列扫描减少帧数，避免浏览器钳制帧延迟后播放过慢。
+            // 连续列扫描更利于视觉暂留；20 帧 × 30ms 可避开浏览器对 10ms 帧的钳制。
             $columnWidth = max(1, $this->columnWidth);
-            $frameCount = max(1, min($this->imageW, $this->persistenceFrames));
+            $totalColumns = (int) ceil($this->imageW / $columnWidth);
+            $frameCount = max(1, min($totalColumns, $this->persistenceFrames));
+            $columnsPerFrame = (int) ceil($totalColumns / $frameCount);
             for ($frame = 0; $frame < $frameCount; $frame++) {
+                $start = $frame * $columnsPerFrame * $columnWidth;
+                $width = min($columnsPerFrame * $columnWidth, $this->imageW - $start);
+                if ($width <= 0) {
+                    break;
+                }
+
                 $im = imagecreate($this->imageW, $this->imageH);
                 imagecolorallocate($im, $this->bg[0], $this->bg[1], $this->bg[2]);
-                for ($x = $frame * $columnWidth; $x < $this->imageW; $x += $frameCount * $columnWidth) {
-                    $width = min($columnWidth, $this->imageW - $x);
-                    imagecopy($im, $master, $x, 0, $x, 0, $width, $this->imageH);
-                }
+                imagecopy($im, $master, $start, 0, $start, 0, $width, $this->imageH);
 
                 ob_start();
                 imagegif($im);
