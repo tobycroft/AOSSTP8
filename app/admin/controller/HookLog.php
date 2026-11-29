@@ -61,6 +61,7 @@ class HookLog extends CommonController
                 'tag' => $item['tag'],
                 'remark' => $item['remark'] ?? '',
                 'remark_short' => mb_strlen($item['remark'] ?? '') > 20 ? mb_substr($item['remark'], 0, 20) . '...' : ($item['remark'] ?: '-'),
+                'ip' => $item['ip'] ?? '',
                 'success' => $item['success'],
                 'url' => $item['url'] ?? '',
                 'url_short' => '',

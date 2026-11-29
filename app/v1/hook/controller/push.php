@@ -26,6 +26,31 @@ class push extends CommonController
     /** 原始请求体：GitHub HMAC 必须基于原始字节校验，不能用解析后的字段重算 */
     private string $rawBody = '';
 
+    /**
+     * 调用来源 IP：直连时以 REMOTE_ADDR 为准（不可伪造）；
+     * 仅当 REMOTE_ADDR 是回环/内网地址（说明经过反向代理）时才退而取 X-Forwarded-For。
+     */
+    private function sourceIp(): string
+    {
+        $remote = trim((string)request()->ip());
+        $behindProxy = $remote === '' || $remote === '127.0.0.1' || $remote === '::1'
+            || preg_match('/^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/', $remote) === 1;
+        if ($behindProxy) {
+            $xff = trim((string)Request::header('X-Forwarded-For', ''));
+            if ($xff !== '') {
+                $candidate = trim(explode(',', $xff)[0]);
+                if (filter_var($candidate, FILTER_VALIDATE_IP)) {
+                    return $candidate;
+                }
+            }
+            $real = trim((string)Request::header('X-Real-IP', ''));
+            if ($real !== '' && filter_var($real, FILTER_VALIDATE_IP)) {
+                return $real;
+            }
+        }
+        return $remote;
+    }
+
     public function initialize()
     {
         parent::initialize();
@@ -150,6 +175,7 @@ class push extends CommonController
                         HookLogModel::create([
                             'tag' => $datum['tag'],
                             'remark' => $datum['remark'],
+                            'ip' => $this->sourceIp(),
                             'success' => false,
                             'url' => $path . '?' . http_build_query($this->redactQuery($query)),
                             'recv' => $ret,
@@ -167,6 +193,7 @@ class push extends CommonController
                         HookLogModel::create([
                             'tag' => $datum['tag'],
                             'remark' => $datum['remark'],
+                            'ip' => $this->sourceIp(),
                             'success' => false,
                             'url' => $this->redactUrl($datum['full_url']),
                             'recv' => $ret,
@@ -223,6 +250,7 @@ class push extends CommonController
                             HookLogModel::create([
                                 'tag' => $datum['tag'],
                                 'remark' => $datum['remark'],
+                                'ip' => $this->sourceIp(),
                                 'success' => true,
                                 'url' => $path . '?' . http_build_query($this->redactQuery($query)),
                                 'recv' => $ret,
@@ -232,6 +260,7 @@ class push extends CommonController
                             HookLogModel::create([
                                 'tag' => $datum['tag'],
                                 'remark' => $datum['remark'],
+                                'ip' => $this->sourceIp(),
                                 'success' => false,
                                 'url' => $path . '?' . http_build_query($this->redactQuery($query)),
                                 'recv' => $ret,
@@ -246,6 +275,7 @@ class push extends CommonController
                             HookLogModel::create([
                                 'tag' => $datum['tag'],
                                 'remark' => $datum['remark'],
+                                'ip' => $this->sourceIp(),
                                 'success' => true,
                                 'url' => $this->redactUrl($datum['full_url']),
                                 'recv' => $ret,
@@ -255,6 +285,7 @@ class push extends CommonController
                             HookLogModel::create([
                                 'tag' => $datum['tag'],
                                 'remark' => $datum['remark'],
+                                'ip' => $this->sourceIp(),
                                 'success' => false,
                                 'url' => $this->redactUrl($datum['full_url']),
                                 'recv' => $ret,
