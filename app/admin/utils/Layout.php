@@ -65,7 +65,7 @@ class Layout
             'title' => 'Hook管理',
             'items' => [
                 'hook' => ['label' => 'Hook配置', 'url' => '/admin/hook'],
-                'hook_log' => ['label' => 'Hook日志', 'url' => '/admin/hook_log'],
+                'hook_log' => ['label' => 'Hook执行日志', 'url' => '/admin/hook_log'],
                 'hook_request_log' => ['label' => 'Hook请求日志', 'url' => '/admin/hook_request_log'],
                 'excel' => ['label' => 'Excel缓存', 'url' => '/admin/excel'],
             ],

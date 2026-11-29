@@ -60,7 +60,7 @@ class Excel extends CommonController
             'list' => $items,
             'search' => $search,
             'pagination' => $pagination,
-        ], 'Excel缓存', 'tools', 'excel');
+        ], 'Excel缓存', 'hook', 'excel');
     }
 
     private function delete()

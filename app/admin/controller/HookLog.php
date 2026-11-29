@@ -33,10 +33,9 @@ class HookLog extends CommonController
         $tag = input('get.tag', '', 'trim');
 
         $model = new AdminHookLogModel();
-        // 入口请求日志由 /admin/hook_request_log 单独展示，这里只看下游执行日志
-        // 兼容历史 url 为 NULL 的记录，避免 NOT LIKE 把 NULL 行一起过滤掉
-        $query = $model->where('id', '>', 0)
-            ->whereRaw("(url IS NULL OR url NOT LIKE 'request://%')");
+        // Hook 执行日志：只展示鉴权通过后实际调用下游产生的记录。
+        // 历史混入的请求日志已迁移到 ao_hook_request_log，这里不再保留旧过滤。
+        $query = $model->where('id', '>', 0);
         if (!empty($tag)) {
             $query->where('tag', 'like', "%{$tag}%");
         }
@@ -90,6 +89,6 @@ class HookLog extends CommonController
             'limit' => $limit,
             'limitOptions' => $limitOptions,
             'pagination' => $pagination,
-        ], 'Hook日志', 'hook', 'hook_log');
+        ], 'Hook执行日志', 'hook', 'hook_log');
     }
 }

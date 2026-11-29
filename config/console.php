@@ -5,5 +5,7 @@
 return [
     // 指令定义
     'commands' => [
+        \app\command\MigrateHookRequestLog::class,
+        \app\command\MigrateHookTlsVerify::class,
     ],
 ];

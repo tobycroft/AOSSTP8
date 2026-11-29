@@ -2,7 +2,7 @@
 
 namespace app\admin\controller;
 
-use app\admin\model\AdminHookLogModel;
+use app\admin\model\AdminHookRequestLogModel;
 use app\admin\utils\AdminAuth;
 use app\admin\utils\Layout;
 use BaseController\CommonController;
@@ -30,9 +30,8 @@ class HookRequestLog extends CommonController
         $limit = input('get.limit', 15, 'intval');
         $tag = input('get.tag', '', 'trim');
 
-        $model = new AdminHookLogModel();
-        // 入口请求日志统一以 request:// 前缀写入 url 字段
-        $query = $model->where('url', 'like', 'request://%');
+        $model = new AdminHookRequestLogModel();
+        $query = $model->where('id', '>', 0);
         if ($tag !== '') {
             $query->where('tag', 'like', "%{$tag}%");
         }
@@ -53,25 +52,16 @@ class HookRequestLog extends CommonController
 
         $items = [];
         foreach ($list as $item) {
-            $remark = (string)($item['remark'] ?? '');
-            $method = '-';
-            if (preg_match('/^\[请求\]\s+([A-Z]+)\s+/', $remark, $match) === 1) {
-                $method = $match[1];
-            }
-
-            $path = (string)($item['url'] ?? '');
-            if (str_starts_with($path, 'request://')) {
-                $path = substr($path, strlen('request://'));
-            }
-
-            $reason = (string)($item['recv'] ?? '');
+            $reason = (string)($item['reason'] ?? '');
+            $success = (int)$item['success'] === 1;
             $items[] = [
                 'id' => $item['id'],
                 'tag' => $item['tag'] ?: '-',
                 'ip' => $item['ip'] ?: '-',
-                'method' => $method,
-                'path' => $path ?: '-',
-                'success' => (int)$item['success'],
+                'method' => $item['method'] ?: '-',
+                'path' => $item['path'] ?: '-',
+                'success' => $success ? 1 : 0,
+                'status_text' => $success ? '成功' : (str_contains($reason, '鉴权失败') ? '鉴权失败' : '失败'),
                 'reason' => $reason ?: '-',
                 'reason_short' => mb_strlen($reason) > 60 ? mb_substr($reason, 0, 60) . '...' : ($reason ?: '-'),
                 'reason_attr' => htmlspecialchars($reason, ENT_QUOTES, 'UTF-8'),

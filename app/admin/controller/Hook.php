@@ -84,6 +84,7 @@ class Hook extends CommonController
             'key' => '',
             'param' => '',
             'full_url' => '',
+            'tls_verify' => intval($read('tls_verify', 1)),
             'status' => intval($read('status', 1)),
         ];
 
@@ -161,6 +162,7 @@ class Hook extends CommonController
                 'key' => $item['key'],
                 'param' => $item['param'],
                 'full_url' => $item['full_url'],
+                'tls_verify' => (int)($item['tls_verify'] ?? 1),
                 'status' => $item['status'],
             ];
         }
@@ -213,6 +215,9 @@ class Hook extends CommonController
         }
         if (request()->has('full_url', 'post')) {
             $data['full_url'] = Input::Post('full_url', false);
+        }
+        if (request()->has('tls_verify', 'post')) {
+            $data['tls_verify'] = Input::PostInt('tls_verify');
         }
         if (request()->has('status', 'post')) {
             $data['status'] = Input::PostInt('status');

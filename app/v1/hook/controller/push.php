@@ -4,6 +4,7 @@ namespace app\v1\hook\controller;
 
 use app\v1\hook\model\HookLogModel;
 use app\v1\hook\model\HookModel;
+use app\v1\hook\model\HookRequestLogModel;
 use app\v1\system\model\SystemParamModel;
 use BaseController\CommonController;
 use Input;
@@ -20,7 +21,11 @@ use think\facade\Request;
  *     兼容使用 system_param.hook_auth_key（GitHub Webhook 里填 Aoss 的 key 也能通过）；
  *   - 下游 aapanel 的 param 只从 ao_hook 配置读取，绝不接受 URL 覆盖（会被当命令执行）；
  *   - 只放行 /hook 与 /github 两条规范路径，四段式通用路由不可直达本控制器；
- *   - 写入 ao_hook_log 的 URL 一律脱敏，不留 access_key 明文。
+ *   - 两层日志严格分层：
+ *     · 请求日志 ao_hook_request_log：每次外部请求一条，记鉴权/参数/路由结果（成功或失败）；
+ *     · 执行日志 ao_hook_log（Hook执行日志）：仅在鉴权通过后、实际调用下游时产生，
+ *       重点是来源 IP + 请求了哪个 URL（脱敏）+ 该 URL 返回了什么，success 由下游响应体判定。
+ *   - 两个日志表的 URL 一律脱敏，不留 access_key 明文；日志写入失败不能中断主流程返回。
  */
 class push extends CommonController
 {
@@ -57,23 +62,9 @@ class push extends CommonController
         return $remote;
     }
 
-    /** 统一写一条尝试日志：鉴权失败、参数错误、未找到项目、下游成功/失败都走这里 */
-    private function writeAttemptLog(string $tag, string $remark, bool $success, string $recv, string $url): void
-    {
-        HookLogModel::create([
-            'tag' => $tag,
-            'remark' => $remark,
-            'ip' => $this->sourceIp(),
-            'success' => $success ? 1 : 0,
-            'url' => $url,
-            'recv' => $recv,
-        ]);
-    }
-
     /**
      * 入口请求日志：每个远程请求只写一条，成功失败都写，带来源 IP。
-     * 复用 ao_hook_log，用 url=request://<path> 与下游执行日志区分；
-     * 只记路径/tag/IP/结果/原因，不记请求体、Header、密钥等真实内容。
+     * 只记路径/tag/IP/鉴权结果，不记请求体、Header、密钥等真实内容。
      */
     private function writeRequestLog(bool $success, string $reason): void
     {
@@ -83,23 +74,18 @@ class push extends CommonController
         $this->requestLogged = true;
 
         try {
-            HookLogModel::create([
-                'tag' => $this->requestTagValue,
-                'remark' => '[请求] ' . strtoupper((string)request()->method()) . ' ' . ($success ? '成功' : '失败'),
-                'ip' => $this->sourceIp(),
+            HookRequestLogModel::create([
+                'tag' => mb_substr($this->requestTagValue, 0, 255),
+                'ip' => mb_substr($this->sourceIp(), 0, 45),
+                'method' => mb_substr(strtoupper((string)request()->method()), 0, 10),
+                'path' => mb_substr($this->requestPath, 0, 255),
                 'success' => $success ? 1 : 0,
-                'url' => 'request://' . $this->requestPath,
-                'recv' => $reason !== '' ? $reason : '-',
+                'reason' => mb_substr($reason !== '' ? $reason : '-', 0, 500),
+                'date' => date('Y-m-d H:i:s'),
             ]);
         } catch (\Throwable $e) {
             // 请求日志失败不能影响 Hook 主流程（例如表结构异常/数据库短暂不可用）
         }
-    }
-
-    /** 当前请求 URL，写日志前统一脱敏（auth / access_key 等） */
-    private function currentUrl(): string
-    {
-        return $this->redactUrl((string)request()->url(true));
     }
 
     /** 日志归属 tag：/hook 取 GET tag，GitHub 取 payload.repository.name */
@@ -149,7 +135,6 @@ class push extends CommonController
         // 四段式通用路由（/v1/hook/push/single 等）不再直达本控制器。
         if (!in_array($this->requestPath, ['hook', 'github'], true)) {
             $this->writeRequestLog(false, '非法路径: ' . $this->requestPath);
-            $this->writeAttemptLog('', '非法 Hook 路径', false, 'path=' . $this->requestPath, $this->currentUrl());
             http_response_code(404);
             Ret::Fail(404, null, 'Not Found');
         }
@@ -179,7 +164,6 @@ class push extends CommonController
                 $reason = 'Hook 鉴权密钥不匹配';
             }
             $this->writeRequestLog(false, '鉴权失败: ' . $reason);
-            $this->writeAttemptLog($this->requestTag(), 'Hook 鉴权失败', false, $reason, $this->currentUrl());
             http_response_code(403);
             Ret::Fail(403, null, 'Hook 鉴权密钥无效');
         }
@@ -229,8 +213,7 @@ class push extends CommonController
             } else {
                 $reason = 'X-Hub-Signature-256 不匹配（已尝试 hook_github_secret 与 hook_auth_key）';
             }
-            $this->writeRequestLog(false, '签名失败: ' . $reason);
-            $this->writeAttemptLog($this->requestTag(), 'GitHub 签名校验失败', false, $reason, $this->currentUrl());
+            $this->writeRequestLog(false, '鉴权失败: ' . $reason);
             http_response_code(403);
             Ret::Fail(403, null, 'GitHub 签名校验失败');
         }
@@ -292,12 +275,32 @@ class push extends CommonController
     }
 
     /**
-     * 统一写 hook 日志：成功与失败都留痕，success 由下游响应体判定，
-     * URL 一律脱敏，来源 IP 统一由 sourceIp() 取。
+     * Hook 执行日志（ao_hook_log）：只在鉴权通过、真正调用下游之后写一条。
+     *
+     * 重点是「谁发起的 + 请求了哪个 URL + 这个 URL 返回了什么」：
+     *   - ip   来源 IP（sourceIp()）
+     *   - url  本次实际请求的下游地址（access_key/token 已脱敏）
+     *   - recv 该 URL 的原始响应体
+     * success 严格由下游响应体判定（isSuccessResponse），与入口鉴权无关。
+     *
+     * 写入失败不能影响主流程：否则日志异常会中断后面的 Ret::Success(0,...)，
+     * 导致 GitHub 收不到原本的 code 0 响应。
      */
-    private function writeLog(string $tag, string $remark, mixed $ret, string $url): void
+    private function writeExecutionLog(string $tag, string $remark, mixed $ret, string $url): void
     {
-        $this->writeAttemptLog($tag, $remark, $this->isSuccessResponse($ret), $url, (string)$ret);
+        try {
+            HookLogModel::create([
+                'tag' => $tag,
+                'remark' => $remark,
+                'ip' => $this->sourceIp(),
+                'success' => $this->isSuccessResponse($ret) ? 1 : 0,
+                'url' => $url,
+                'recv' => (string)$ret,
+                'date' => date('Y-m-d H:i:s'),
+            ]);
+        } catch (\Throwable $e) {
+            // 执行日志失败不能影响 Hook 主流程与 code 0 返回
+        }
     }
 
     public function single()
@@ -325,12 +328,12 @@ class push extends CommonController
                         if (empty($datum['param'])) {
                             $query['param'] = $tag;
                         }
-                        $ret = Net::PostJson($path, $query);
+                        $ret = Net::PostJson($path, $query, [], (int)($datum['tls_verify'] ?? 1) === 1);
                         $rets[$datum['remark']] = $ret;
                         if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
                         }
-                        $this->writeLog(
+                        $this->writeExecutionLog(
                             $datum['tag'],
                             $datum['remark'],
                             $ret,
@@ -339,12 +342,12 @@ class push extends CommonController
                         break;
 
                     default:
-                        $ret = Net::PostJson($datum['full_url']);
+                        $ret = Net::PostJson($datum['full_url'], [], [], (int)($datum['tls_verify'] ?? 1) === 1);
                         $rets[$datum['remark']] = $ret;
                         if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
                         }
-                        $this->writeLog(
+                        $this->writeExecutionLog(
                             $datum['tag'],
                             $datum['remark'],
                             $ret,
@@ -353,11 +356,10 @@ class push extends CommonController
                         break;
                 }
             }
-            $this->writeRequestLog(empty($status), 'total:' . count($data) . ',fail:' . count($status));
+            $this->writeRequestLog(true, 'total:' . count($data) . ',fail:' . count($status));
             Ret::Success(0, $rets, 'total:' . count($data) . ',fail:' . count($status));
         } else {
-            $this->writeRequestLog(false, '未找到项目');
-            $this->writeAttemptLog($tag, '未找到项目', false, '未找到项目', $this->currentUrl());
+            $this->writeRequestLog(false, '未找到项目: ' . $tag);
             Ret::Fail(404, null, "未找到项目");
         }
     }
@@ -378,7 +380,6 @@ class push extends CommonController
         }
         if (!isset($payload['repository']['name'])) {
             $this->writeRequestLog(false, 'payload 缺少 repository.name');
-            $this->writeAttemptLog('', 'GitHub payload 参数错误', false, '未找到repository-name字段', $this->currentUrl());
             Ret::Fail(400, null, "未找到repository-name字段");
         }
         $branch = "master";
@@ -405,12 +406,12 @@ class push extends CommonController
                         if (empty($datum['param'])) {
                             $query['param'] = $payload['repository']['name'];
                         }
-                        $ret = Net::PostJson($path, $query);
+                        $ret = Net::PostJson($path, $query, [], (int)($datum['tls_verify'] ?? 1) === 1);
                         $rets[$datum['remark']] = $ret;
                         if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
                         }
-                        $this->writeLog(
+                        $this->writeExecutionLog(
                             $datum['tag'],
                             $datum['remark'],
                             $ret,
@@ -419,12 +420,12 @@ class push extends CommonController
                         break;
 
                     default:
-                        $ret = Net::PostJson($datum['full_url']);
+                        $ret = Net::PostJson($datum['full_url'], [], [], (int)($datum['tls_verify'] ?? 1) === 1);
                         $rets[$datum['remark']] = $ret;
                         if (!$this->isSuccessResponse($ret)) {
                             $status[$datum['remark']] = 'fail';
                         }
-                        $this->writeLog(
+                        $this->writeExecutionLog(
                             $datum['tag'],
                             $datum['remark'],
                             $ret,
@@ -433,11 +434,10 @@ class push extends CommonController
                         break;
                 }
             }
-            $this->writeRequestLog(empty($status), 'total:' . count($data) . ',fail:' . count($status));
+            $this->writeRequestLog(true, 'total:' . count($data) . ',fail:' . count($status));
             Ret::Success(0, $rets, 'total:' . count($data) . ',fail:' . count($status));
         } else {
-            $this->writeRequestLog(false, '未找到项目');
-            $this->writeAttemptLog($payload['repository']['name'], '未找到项目', false, '未找到项目', $this->currentUrl());
+            $this->writeRequestLog(false, '未找到项目: ' . $payload['repository']['name']);
             Ret::Fail(404, null, '未找到项目');
         }
     }

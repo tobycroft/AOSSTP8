@@ -106,5 +106,7 @@ chown -R 1000:1000 "$APP_ROOT/runtime" "$APP_ROOT/public/upload"
 # ========================
 echo "Starting container..."
 docker compose -f "$DOCKER_COMPOSE_PATH" up -d --force-recreate
+docker compose -f "$DOCKER_COMPOSE_PATH" exec -T aosstp8 php think hook:migrate-request-log
+docker compose -f "$DOCKER_COMPOSE_PATH" exec -T aosstp8 php think hook:migrate-tls-verify
 
 echo "✅ 部署成功！版本：$TAG"

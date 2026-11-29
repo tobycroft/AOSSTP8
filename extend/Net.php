@@ -4,7 +4,7 @@ use think\Exception;
 
 class Net
 {
-    public static function PostJson(string $base_url, array $query = [], array $postData = [])
+    public static function PostJson(string $base_url, array $query = [], array $postData = [], bool $verifyTls = true)
     {
         $send_url = $base_url;
         if (!empty($query)) {
@@ -15,8 +15,8 @@ class Net
             $postData = json_encode($postData, 320);
         }
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verifyTls);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verifyTls ? 2 : 0);
         curl_setopt($ch, CURLOPT_URL, $send_url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
         curl_setopt($ch, CURLOPT_POST, 1);

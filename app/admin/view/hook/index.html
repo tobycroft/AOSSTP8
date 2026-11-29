@@ -28,6 +28,7 @@
             <th>模式</th>
             <th>方法</th>
             <th>域名</th>
+            <th>TLS校验</th>
             <th>状态</th>
             <th>创建时间</th>
             <th>操作</th>
@@ -44,11 +45,12 @@
             <td>{$item.mode_text}</td>
             <td>{$item.method_text}</td>
             <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$item.domain}">{$item.domain}</td>
+            <td>{if $item.tls_verify==1}开启{else/}关闭{/if}</td>
             <td><button class="btn btn-sm status-toggle" data-id="{$item.id}" data-status="{$item.status}" onclick="toggleStatus(this)" style="background:{if $item.status==1}#f6ffed{else/}#fff2f0{/if};color:{if $item.status==1}#52c41a{else/}#ff4d4f{/if};border:1px solid {if $item.status==1}#b7eb8f{else/}#ffccc7{/if};border-radius:4px;padding:2px 8px;cursor:pointer;font-size:12px;">{if $item.status==1}启用{else/}禁用{/if}</button></td>
             <td>{$item.date}</td>
             <td>
                 <button class="btn btn-sm btn-edit" onclick="doCopy({$item.id})">复制</button>
-                <button class="btn btn-sm btn-edit" data-id="{$item.id}" data-tag="{$item.tag}" data-branch="{$item.branch}" data-remark="{$item.remark}" data-mode="{$item.mode}" data-method="{$item.method}" data-domain="{$item.domain}" data-key="{$item.key}" data-param="{$item.param}" data-full_url="{$item.full_url}" data-status="{$item.status}" onclick="openEdit(this)">编辑</button>
+                <button class="btn btn-sm btn-edit" data-id="{$item.id}" data-tag="{$item.tag}" data-branch="{$item.branch}" data-remark="{$item.remark}" data-mode="{$item.mode}" data-method="{$item.method}" data-domain="{$item.domain}" data-key="{$item.key}" data-param="{$item.param}" data-full_url="{$item.full_url}" data-tls_verify="{$item.tls_verify}" data-status="{$item.status}" onclick="openEdit(this)">编辑</button>
                 <button class="btn btn-sm btn-del" onclick="doDelete({$item.id})">删除</button>
             </td>
         </tr>
@@ -102,6 +104,10 @@
         <div class="form-group form-direct" style="display:none;">
             <label>完整URL</label>
             <input type="text" id="formFullUrl" placeholder="请输入完整URL">
+        </div>
+        <div class="form-group">
+            <label><input type="checkbox" id="formTlsVerify" value="1" checked> 校验 HTTPS 证书</label>
+            <small style="color:#999;">使用内网 IP 且证书不匹配时可关闭，仅建议对可信面板关闭。</small>
         </div>
         <div class="form-group">
             <label>状态</label>
@@ -195,6 +201,7 @@ function openCreate() {
     document.getElementById('formKey').value = '';
     document.getElementById('formParam').value = '';
     document.getElementById('formFullUrl').value = '';
+    document.getElementById('formTlsVerify').checked = true;
     document.getElementById('formStatus').value = '1';
     toggleMode();
     document.getElementById('hookModal').classList.add('show');
@@ -211,6 +218,7 @@ function openEdit(btn) {
     document.getElementById('formKey').value = btn.getAttribute('data-key');
     document.getElementById('formParam').value = btn.getAttribute('data-param');
     document.getElementById('formFullUrl').value = btn.getAttribute('data-full_url');
+    document.getElementById('formTlsVerify').checked = btn.getAttribute('data-tls_verify') === '1';
     document.getElementById('formStatus').value = btn.getAttribute('data-status');
     toggleMode();
     document.getElementById('hookModal').classList.add('show');
@@ -226,6 +234,7 @@ function collectParams() {
         + '&branch=' + encodeURIComponent(document.getElementById('formBranch').value)
         + '&remark=' + encodeURIComponent(document.getElementById('formRemark').value)
         + '&mode=' + mode
+        + '&tls_verify=' + (document.getElementById('formTlsVerify').checked ? '1' : '0')
         + '&status=' + document.getElementById('formStatus').value;
     if (mode === 'direct') {
         params += '&full_url=' + encodeURIComponent(document.getElementById('formFullUrl').value);

@@ -4,7 +4,7 @@
     <div style="display:flex;align-items:center;gap:12px;">
         <h2>Hook请求日志</h2>
         <div class="search-box">
-            <input type="text" id="searchTag" placeholder="输入 Tag 搜索" value="{$tag}" style="padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 4px; width: 200px; outline: none;" onkeydown="if(event.key==='Enter')doSearch()">
+            <input type="text" id="searchTag" placeholder="输入 Tag 搜索" value="{$tag|htmlspecialchars|raw}" style="padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 4px; width: 200px; outline: none;" onkeydown="if(event.key==='Enter')doSearch()">
             <select id="limitSelect" onchange="doSearch()" style="padding: 8px 8px; margin-left: 8px; border: 1px solid #d9d9d9; border-radius: 4px; outline: none;">
                 <option value="">每页行数</option>
                 {foreach $limitOptions as $opt}
@@ -32,12 +32,12 @@
         {foreach $list as $item}
         <tr>
             <td>{$item.id}</td>
-            <td>{$item.tag}</td>
-            <td style="font-family:monospace;font-size:12px;">{$item.ip}</td>
-            <td>{$item.method}</td>
-            <td style="font-family:monospace;font-size:12px;">{$item.path}</td>
-            <td><span class="status-badge" style="background:{if $item.success==1}#f6ffed{else/}#fff2f0{/if};color:{if $item.success==1}#52c41a{else/}#ff4d4f{/if};border:1px solid {if $item.success==1}#b7eb8f{else/}#ffccc7{/if};">{if $item.success==1}成功{else/}失败{/if}</span></td>
-            <td style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="{$item.reason_attr}" onmouseenter="showTooltip(this)" onmouseleave="hideTooltip(this)" data-reason="{$item.reason_attr}">{$item.reason_short}</td>
+            <td>{$item.tag|htmlspecialchars|raw}</td>
+            <td style="font-family:monospace;font-size:12px;">{$item.ip|htmlspecialchars|raw}</td>
+            <td>{$item.method|htmlspecialchars|raw}</td>
+            <td style="font-family:monospace;font-size:12px;">{$item.path|htmlspecialchars|raw}</td>
+            <td><span class="status-badge" style="background:{if $item.success==1}#f6ffed{else/}#fff2f0{/if};color:{if $item.success==1}#52c41a{else/}#ff4d4f{/if};border:1px solid {if $item.success==1}#b7eb8f{else/}#ffccc7{/if};">{$item.status_text}</span></td>
+            <td style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;" title="{$item.reason_attr|raw}" onmouseenter="showTooltip(this)" onmouseleave="hideTooltip(this)" data-reason="{$item.reason_attr|raw}">{$item.reason_short|htmlspecialchars|raw}</td>
             <td>{$item.date}</td>
         </tr>
         {/foreach}
