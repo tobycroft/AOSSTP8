@@ -18,10 +18,10 @@ use think\facade\Validate;
 use think\Request;
 
 /**
- * v3 Excel 开放接口：与 v1/excel 功能一致，鉴权改为 v3 凭证信封
+ * V3 Excel 开放接口：凭证信封鉴权 + Bucket 隔离
  *
- * 项目凭证来自 ao_v3_project（后台「项目管理 v3」签发），
- * 与 v1 的 ao_oss token 体系完全独立，互不影响。
+ * 项目凭证来自 ao_v3_project（后台「项目管理 v3」签发）。
+ * 附件与解析缓存均限制在当前项目已授权的 Bucket 内。
  */
 class index extends CommonController
 {
@@ -109,13 +109,13 @@ class index extends CommonController
         $this->extracted($reader);
     }
 
-    /** 与 index 相同（v1 兼容保留入口） */
+    /** 与 index 相同（兼容保留入口） */
     public function dp(Request $request)
     {
         $this->index($request);
     }
 
-    /** 与 index 相同（v1 兼容保留入口） */
+    /** 与 index 相同（兼容保留入口） */
     public function force(Request $request)
     {
         $this->index($request);
@@ -135,7 +135,7 @@ class index extends CommonController
         $this->extracted($reader);
     }
 
-    /** 与 md5 相同（v1 兼容保留入口） */
+    /** 与 md5 相同（兼容保留入口） */
     public function remote()
     {
         $this->md5();

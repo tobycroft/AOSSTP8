@@ -2,12 +2,12 @@
 
 namespace app\v3\excel\controller;
 
-use app\v1\excel\model\ExcelModel;
+use app\v3\excel\model\ExcelModel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Ret;
 
 /**
- * v3 Excel 查询接口：与 v1/excel/search 功能一致，带 ao_excel 解析缓存
+ * V3 Excel 查询接口：带 ao_excel 解析缓存，按项目 Bucket 隔离
  */
 class search extends index
 {
