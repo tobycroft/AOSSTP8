@@ -19,7 +19,7 @@ class GifCaptcha
     protected int $frameDelay = 100;
     protected string $renderMode = 'character';
     protected int $columnWidth = 1;
-    protected int $persistenceFrames = 20;
+    protected int $persistenceFrames = 30;
     protected bool $useNoise = true;
     protected bool $useCurve = true;
 
@@ -73,7 +73,7 @@ class GifCaptcha
                 imagettftext($master, $this->fontSize, $angle, $x, $y, $color, $fontttf, $char);
             }
 
-            // 连续列扫描更利于视觉暂留；20 帧 × 30ms 可避开浏览器对 10ms 帧的钳制。
+            // 连续列扫描更利于视觉暂留；30 帧 × 30ms 可避开浏览器对 10ms 帧的钳制。
             $columnWidth = max(1, $this->columnWidth);
             $totalColumns = (int) ceil($this->imageW / $columnWidth);
             $frameCount = max(1, min($totalColumns, $this->persistenceFrames));
