@@ -121,8 +121,13 @@ class index extends CommonController
             Ret::Fail(401, null, '临时token无效或已过期');
         }
 
-        // 签名覆盖全部字段，恒定时比对；通过即证明是本项目签发的 key
-        if (!UploadTokenService::verify($parsed, (string)$project['secret'])) {
+        // 签名覆盖全部字段，恒定时比对；通过即证明是本项目签发的 key。
+        // salt 取自上面已加载的同一行项目记录，零新增查表；后台轮换 salt 后旧 key 立即失效。
+        if (!UploadTokenService::verify(
+            $parsed,
+            (string)$project['secret'],
+            (string)($project['upload_salt'] ?? '')
+        )) {
             Ret::Fail(401, null, '临时token无效或已过期');
         }
 

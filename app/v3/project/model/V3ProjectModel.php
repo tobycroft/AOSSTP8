@@ -12,13 +12,17 @@ CREATE TABLE `ao_v3_project`:
   `rate_limit` int unsigned DEFAULT 0 COMMENT 'v3接口每60秒请求上限，0表示不限速',
   `model_alias` varchar(64) DEFAULT '' COMMENT '对外返回的模型名别名（AI 应用），为空回退 aoss',
   `secret` varchar(64) NOT NULL DEFAULT '' COMMENT 'v3 凭证，64 位随机十六进制，同时作为信封加密密钥',
+  `upload_ttl` int unsigned NOT NULL DEFAULT 300 COMMENT '文件上传 key 有效期（秒），后台可改',
+  `upload_salt` varchar(32) NOT NULL DEFAULT '' COMMENT '上传签名盐值（16位十六进制），轮换即让该项目所有未过期上传 key 失效',
   `status` tinyint(1) DEFAULT '1' COMMENT '状态',
   `date` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_secret` (`secret`)
 
 v3 项目为应用无关的通用凭证：一个项目（secret）可使用 v3 下全部应用，
-只维护鉴权信息（name / secret / rate_limit / model_alias / status），不承载业务配置。
+维护鉴权信息（name / secret / rate_limit / model_alias / status）与上传凭证配置
+（upload_ttl / upload_salt）；后者放在同一行是因为签发与验签本就读取整行项目记录，
+取用新字段零新增查表。AI 授权与存储 Bucket 各自独立表维护。
 AI 应用凭「授权」使用 agnes key：ao_v3_project_agnes（多对多，is_default
 标记 AI 请求实际使用的 key）；后台在「AI 管理 → AI 授权」中维护。
 文件上传应用的存储配置在独立表 ao_v3_storage 中维护（后台「存储管理 V3」），

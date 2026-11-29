@@ -453,11 +453,14 @@ class token extends CommonController
     private function issueToken(): array
     {
         $ip = trim((string)Input::Post('ip', false));
+        // upload_ttl / upload_salt 来自信封鉴权已加载的项目行（$this->proc），零新增查表
         $issued = UploadTokenService::issue(
             $ip,
             $this->kid,
             (int)$this->bucket['id'],
-            (string)$this->secret
+            (string)$this->secret,
+            UploadTokenService::normalizeTtl($this->proc['upload_ttl'] ?? null),
+            (string)($this->proc['upload_salt'] ?? '')
         );
         return [
             'token' => $issued['token'],

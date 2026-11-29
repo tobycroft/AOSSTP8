@@ -6,6 +6,7 @@ use app\admin\model\AdminV3ProjectModel;
 use app\admin\utils\AdminAuth;
 use app\admin\utils\Layout;
 use app\v3\common\ConfigCache;
+use app\v3\file\service\UploadTokenService;
 use Aoss\Envelope;
 use BaseController\CommonController;
 use Input;
@@ -13,12 +14,17 @@ use Ret;
 use think\facade\Db;
 
 /**
- * 项目管理 v3：ao_v3_project 后台维护（只维护鉴权信息）
+ * 项目管理 v3：ao_v3_project 后台维护
  *
  * v3 项目为应用无关的通用凭证（secret + 信封鉴权），
  * 一个项目可使用 v3 下所有应用。应用配置各自独立维护：
  *   - AI key 使用权（agnes 授权）、对外模型名 →「AI 管理 → AI 授权」；
  *   - 文件上传的存储（Bucket）→「存储管理 V3」；项目与 Bucket 的多对关联及可选默认 Bucket →「存储项目」。
+ *
+ * 上传凭证配置放在项目行（签名与验签本就要读整行，零新增查表）：
+ *   - upload_ttl  ：上传 key 有效期（秒），后台可改；
+ *   - upload_salt ：上传签名盐值，轮换即可在不改 secret 的前提下让该项目
+ *                   所有未过期上传 key 立即失效。
  */
 class V3Project extends CommonController
 {
@@ -73,6 +79,9 @@ class V3Project extends CommonController
                 'secret_strong' => Envelope::isStrongSecret((string)$item['secret']),
                 'kid' => Envelope::kid((string)$item['secret']),
                 'rate_limit' => (int)($item['rate_limit'] ?? 0),
+                'upload_ttl' => UploadTokenService::normalizeTtl($item['upload_ttl'] ?? null),
+                'upload_salt' => (string)($item['upload_salt'] ?? ''),
+                'upload_salt_mask' => $this->maskSalt((string)($item['upload_salt'] ?? '')),
                 'status' => $item['status'],
             ];
         }
@@ -100,6 +109,15 @@ class V3Project extends CommonController
         return mb_substr($secret, 0, 6) . '····' . mb_substr($secret, -4);
     }
 
+    /** 上传盐值掩码：仅展示前 4 位，避免把参与签名的盐值平铺在页面上 */
+    private function maskSalt(string $salt): string
+    {
+        if ($salt === '') {
+            return '未设置';
+        }
+        return mb_substr($salt, 0, 4) . '····';
+    }
+
     private function create()
     {
         $name = trim((string)Input::Put('name'));
@@ -118,6 +136,8 @@ class V3Project extends CommonController
             'name' => $name,
             'secret' => $secret,
             'rate_limit' => Input::PutInt('rate_limit', 0),
+            'upload_ttl' => UploadTokenService::normalizeTtl(Input::Put('upload_ttl', false)),
+            'upload_salt' => UploadTokenService::randomSalt(),
             'status' => Input::PutInt('status', 1),
         ];
 
@@ -156,6 +176,32 @@ class V3Project extends CommonController
         ], 'Secret 已重置，旧凭证与旧 kid 立即失效');
     }
 
+    /**
+     * 轮换上传签名盐值
+     *
+     * 只影响 v3 文件上传的 key：该项目所有已签发但未过期的上传 key 立即失效，
+     * secret / kid 与 SDK 信封鉴权完全不变，调用方无需任何改动。
+     */
+    public function rotateUploadSalt()
+    {
+        $id = Input::PostInt('id');
+        if (!$id) {
+            Ret::Fail(400, null, '缺少参数[id]');
+        }
+
+        $item = AdminV3ProjectModel::findOrEmpty($id);
+        if ($item->isEmpty()) {
+            Ret::Fail(404, null, '项目不存在');
+        }
+
+        $salt = UploadTokenService::randomSalt();
+        $item->save(['upload_salt' => $salt]);
+        // 项目整行缓存需立即刷新，否则验签仍拿旧 salt
+        ConfigCache::flush();
+
+        Ret::Success(0, ['upload_salt_mask' => $this->maskSalt($salt)], '上传盐值已轮换，该项目所有未过期的上传 key 立即失效');
+    }
+
     private function update()
     {
         $id = Input::PostInt('id');
@@ -184,6 +230,9 @@ class V3Project extends CommonController
         }
         if (request()->has('rate_limit', 'post')) {
             $data['rate_limit'] = Input::PostInt('rate_limit', 0);
+        }
+        if (request()->has('upload_ttl', 'post')) {
+            $data['upload_ttl'] = UploadTokenService::normalizeTtl(Input::Post('upload_ttl', false));
         }
         if (request()->has('status', 'post')) $data['status'] = Input::PostInt('status');
 
