@@ -109,13 +109,6 @@ a { text-decoration: none; color: inherit; }
             <a href="#sdk" class="hide-sm">SDK</a>
             <a href="#features" class="hide-sm">能力表</a>
             <div class="nav-user">
-                {if $is_login}
-                <span class="welcome">欢迎，{$nickname}</span>
-                <button class="btn btn-logout" id="logoutBtn">退出登录</button>
-                {else}
-                <a class="btn btn-text" href="/login">登录</a>
-                <a class="btn btn-primary" href="/register">注册</a>
-                {/if}
                 <a class="btn btn-text" href="/en">English</a>
             </div>
         </div>
@@ -128,16 +121,9 @@ a { text-decoration: none; color: inherit; }
         <h1>AOSS，你的<em>全栈能力中转站</em></h1>
         <p class="sub">AOSSTP8 是 AOSSTP 的前作，一个开箱即用的私有平台：统一集成 Office、文件上传、微信、短信、直播、验证码等常用能力，让业务在短时间内拥有常用能力，更方便地切换业务底层。</p>
         <p class="hero-en">AOSS is a private platform! Aoss is now support AI capabilities.</p>
-        {if $is_login}
         <div class="hero-actions">
             <a class="btn btn-primary" href="#features">浏览能力表</a>
         </div>
-        {else}
-        <div class="hero-actions">
-            <a class="btn btn-primary" href="/register">立即注册</a>
-            <a class="btn btn-plain" href="#features">浏览能力表</a>
-        </div>
-        {/if}
     </div>
 </div>
 
@@ -365,22 +351,5 @@ a { text-decoration: none; color: inherit; }
     </div>
 </div>
 
-{literal}
-<script>
-document.getElementById('logoutBtn') && document.getElementById('logoutBtn').addEventListener('click', function () {
-    if (!confirm('确定要退出登录吗？')) return;
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/login/logout', true);
-    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhr.onreadystatechange = function () {
-        if (xhr.readyState == 4) {
-            document.cookie = 'user_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/';
-            window.location.href = '/';
-        }
-    };
-    xhr.send();
-});
-</script>
-{/literal}
 </body>
 </html>

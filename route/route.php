@@ -198,12 +198,7 @@
 \think\facade\Route::any('github', '\app\v1\hook\controller\push@github');
 
 
-// 门户用户
-\think\facade\Route::any('captcha/gif', '\app\index\controller\Captcha@gif');
-\think\facade\Route::any('login/info', '\app\index\controller\Login@info');
-\think\facade\Route::any('login/logout', '\app\index\controller\Login@logout');
-\think\facade\Route::any('login', '\app\index\controller\Login@index');
-\think\facade\Route::any('register', '\app\index\controller\Register@index');
+// 门户登录已下线，门户不再提供登录 / 注册能力
 \think\facade\Route::any('en', '\app\index\controller\Index@indexEn');
 
 // 门户图床已下线（随 v1/v2 上传功能一并移除），/image 不再注册路由。
