@@ -6,8 +6,18 @@ use tobycroft\captcha\Captcha as TobycroftCaptcha;
 
 class Captcha extends TobycroftCaptcha
 {
+    /**
+     * 验证码可用字体白名单。
+     * 已剔除 Khand Medium（3.ttf）：超窄压缩体，字身被挤压后即使答案是正确字符也常被误认。
+     */
+    public const TTFS = ['1.ttf', '2.ttf', '4.ttf', '5.ttf', '6.ttf'];
 
     private $session = null;
+
+    public static function randomFontttf(): string
+    {
+        return self::TTFS[array_rand(self::TTFS)];
+    }
 
     public $key;
     public $hash;

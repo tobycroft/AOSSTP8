@@ -40,15 +40,9 @@ class GifCaptcha
         $this->imageW || $this->imageW = (int) ($this->length * $this->fontSize * 1.8);
         $this->imageH || $this->imageH = (int) ($this->fontSize * 2.5);
 
+        // 字体池固定为白名单内的 5 种，不再扫描目录，避免混入 Khand Medium(3.ttf) 等窄体。
         $ttfPath = dirname(__DIR__, 4) . '/vendor/tobycroft/think-captcha/assets/ttfs/';
-        $ttfs = [];
-        $dir = dir($ttfPath);
-        while (false !== ($file = $dir->read())) {
-            if (substr($file, -4) === '.ttf') {
-                $ttfs[] = $ttfPath . $file;
-            }
-        }
-        $dir->close();
+        $ttfs = array_map(static fn (string $name): string => $ttfPath . $name, Captcha::TTFS);
 
         $chars = str_split($this->question);
         $frames = [];

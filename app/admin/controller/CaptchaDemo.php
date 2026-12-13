@@ -189,7 +189,8 @@ class CaptchaDemo extends CommonController
             'fontSize' => 25,
             'useCurve' => $chinese,
             'useNoise' => true,
-            'fontttf' => '',
+            // 中文验证码走 zhttfs 目录，拉丁字体白名单仅用于非中文场景。
+            'fontttf' => $chinese ? '' : Captcha::randomFontttf(),
             'bg' => [243, 251, 254],
             'imageH' => 0,
             'imageW' => 0,
