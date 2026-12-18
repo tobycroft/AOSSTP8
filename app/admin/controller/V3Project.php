@@ -74,6 +74,7 @@ class V3Project extends CommonController
                 'secret_strong' => Envelope::isStrongSecret((string)$item['secret']),
                 'kid' => Envelope::kid((string)$item['secret']),
                 'rate_limit' => (int)($item['rate_limit'] ?? 0),
+                'attachment_permanent' => (int)($item['attachment_permanent'] ?? 1),
                 'status' => $item['status'],
             ];
         }
@@ -101,6 +102,26 @@ class V3Project extends CommonController
         return mb_substr($secret, 0, 6) . '····' . mb_substr($secret, -4);
     }
 
+    /**
+     * 解析「允许永久地址」布尔字段：接受 0/1/true/false/on/off，空串用默认值。
+     * 非法输入直接 400，避免把开关误写成任意整数。
+     */
+    private function parsePermanent(string $raw, int $fallback): int
+    {
+        $raw = strtolower(trim($raw));
+        if ($raw === '') {
+            return $fallback;
+        }
+        if (in_array($raw, ['1', 'true', 'on', 'yes'], true)) {
+            return 1;
+        }
+        if (in_array($raw, ['0', 'false', 'off', 'no'], true)) {
+            return 0;
+        }
+        Ret::Fail(400, null, 'attachment_permanent 不合法');
+        return $fallback;
+    }
+
     private function create()
     {
         $name = trim((string)Input::Put('name'));
@@ -119,6 +140,7 @@ class V3Project extends CommonController
             'name' => $name,
             'secret' => $secret,
             'rate_limit' => Input::PutInt('rate_limit', 0),
+            'attachment_permanent' => $this->parsePermanent(Input::Put('attachment_permanent', '', false), 1),
             'status' => Input::PutInt('status', 1),
         ];
 
@@ -185,6 +207,9 @@ class V3Project extends CommonController
         }
         if (request()->has('rate_limit', 'post')) {
             $data['rate_limit'] = Input::PostInt('rate_limit', 0);
+        }
+        if (request()->has('attachment_permanent', 'post')) {
+            $data['attachment_permanent'] = $this->parsePermanent(Input::Post('attachment_permanent', false), 1);
         }
         if (request()->has('status', 'post')) $data['status'] = Input::PostInt('status');
 

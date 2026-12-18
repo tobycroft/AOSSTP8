@@ -123,12 +123,12 @@ class token extends CommonController
             Ret::Fail(404, null, '未找到文件，或文件不属于当前 Bucket');
         }
 
-        $maxTtl = max(1, (int)config('attach.max_ttl'));
+        $maxTtl = AttachmentDeliveryService::maxTtl();
         $expiresIn = trim((string)Input::Combi('expires_in', false));
         if ($expiresIn === '') {
             $expiresIn = trim((string)Input::Combi('ttl', false));
         }
-        $ttl = $expiresIn === '' ? (int)config('attach.ttl') : (int)$expiresIn;
+        $ttl = $expiresIn === '' ? AttachmentDeliveryService::defaultTtl() : (int)$expiresIn;
         if ($ttl < 1 || $ttl > $maxTtl) {
             Ret::Fail(400, null, 'expires_in/ttl 需在 1~' . $maxTtl . ' 秒之间');
         }
@@ -411,7 +411,9 @@ class token extends CommonController
         if (empty($bucket)) {
             $bucket = $this->bucket;
         }
-        return AttachmentDeliveryService::publicRow($file, $bucket, $ttl);
+        // 项目上下文来自 envelopeAuth 的 $this->proc，用于按项目策略禁用永久地址。
+        $project = is_array($this->proc) ? $this->proc : [];
+        return AttachmentDeliveryService::publicRow($file, $bucket, $ttl, $project);
     }
 
     /**
@@ -424,7 +426,7 @@ class token extends CommonController
         if ($raw === '') {
             return 0;
         }
-        $maxTtl = max(1, (int)config('attach.max_ttl'));
+        $maxTtl = AttachmentDeliveryService::maxTtl();
         $ttl = (int)$raw;
         if ($ttl < 1 || $ttl > $maxTtl) {
             Ret::Fail(400, null, 'ttl 需在 1~' . $maxTtl . ' 秒之间');

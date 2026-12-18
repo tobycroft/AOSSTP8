@@ -22,6 +22,8 @@ class SystemParam extends CommonController
     private const CORE_KEYS = [
         'attach_domain',
         'attach_auth_key',
+        // file 临时地址最长有效期，签发链路直接依赖；删除后回退 config/env，禁止误删。
+        'attach_max_ttl',
         'hook_auth_key',
         'hook_github_secret',
     ];

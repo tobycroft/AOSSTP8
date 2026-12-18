@@ -193,21 +193,70 @@ final class AttachmentDeliveryService
     }
 
     /**
+     * file 临时地址允许的最长有效期（秒）。
+     *
+     * 后台「系统参数」attach_max_ttl 优先，未配置/配置缓存不可用时回退
+     * config/attach.php（env ATTACH_MAX_TTL），最后兜底 7 天。
+     * 后台改参数后 SystemParam 会 flush 配置缓存，最长一个缓存周期内生效。
+     */
+    public static function maxTtl(): int
+    {
+        $fromDb = 0;
+        try {
+            $fromDb = (int)ConfigCache::remember('sysparam:attach_max_ttl', function () {
+                return (string)SystemParamModel::api_find_key('attach_max_ttl');
+            }, 300);
+        } catch (Throwable $e) {
+            // 配置缓存/DB 不可用时回退配置，避免批量签发中断
+        }
+        if ($fromDb > 0) {
+            return $fromDb;
+        }
+        $configured = max(1, (int)config('attach.max_ttl'));
+        return $configured > 0 ? $configured : 604800;
+    }
+
+    /** 默认取件码有效期（秒），受限项目未指定有效期时使用 */
+    public static function defaultTtl(): int
+    {
+        return max(1, (int)config('attach.ttl'));
+    }
+
+    /**
+     * 项目是否允许获取永久 attachment 地址。
+     *
+     * ao_v3_project.attachment_permanent = 0 时只能拿到 /file/ 临时地址；
+     * 项目行缺失或列未随迁移创建时按允许处理，保持旧行为兼容。
+     */
+    public static function projectAllowsPermanent(array $project): bool
+    {
+        if (empty($project) || !array_key_exists('attachment_permanent', $project)) {
+            return true;
+        }
+        return (int)($project['attachment_permanent'] ?? 1) !== 0;
+    }
+
+    /**
      * 对外附件行：所有地址字段统一改为虚拟地址，真实落盘路径只在 AOSS 后台可见。
      *
      * 字段口径：
      *   - path / src / surl：虚拟相对地址（local 为 /attachment/...；OSS 保留原对象键）
-     *   - url              ：虚拟绝对地址（domain + /attachment/...；OSS 为原直链）
-     *   - file_url         ：ttl>0 时签发 /file/{code}.{ext} 时限取件码，否则同 url
+     *   - url              ：受限项目为 /file/ 临时地址，其余为虚拟绝对地址（OSS 为原直链）
+     *   - file_url         ：ttl>0 或受限项目时为 /file/{code}.{ext} 时限取件码，否则同 url
      *   - file_expired_at  ：取件码到期时间戳，永久地址为 0
      *
      * 注意：issueTimed 依赖真实 path/token 定位项目 secret，必须在改写前签发。
      *
-     * @param int $ttl >0 时签发时限取件码
+     * @param int   $ttl     >0 时签发时限取件码
+     * @param array $project 当前 V3 项目行；attachment_permanent=0 时只返回临时地址
      */
-    public static function publicRow(array $row, array $bucket, int $ttl = 0): array
+    public static function publicRow(array $row, array $bucket, int $ttl = 0, array $project = []): array
     {
-        $issued = ($ttl > 0 && self::isLocalBucket($bucket)) ? self::issueTimed($row, $ttl, $bucket) : [];
+        $permanent = self::projectAllowsPermanent($project);
+        $issued = [];
+        if ($ttl > 0 || !$permanent) {
+            $issued = self::issueTimed($row, $ttl > 0 ? $ttl : self::defaultTtl(), $bucket, !$permanent);
+        }
 
         $absolute = self::publicUrl($row, $bucket, true);
         $relative = self::publicPath($row, $bucket);
@@ -224,6 +273,13 @@ final class AttachmentDeliveryService
         if (!empty($issued)) {
             $row['file_url'] = $issued['url'];
             $row['file_expired_at'] = $issued['expired_at'];
+            if (!$permanent) {
+                // 受限项目不回传永久地址；签发失败时 url/file_url 一律置空（fail-closed）。
+                $row['url'] = $issued['url'];
+            }
+        } elseif (!$permanent) {
+            $row['url'] = '';
+            $row['file_url'] = '';
         }
         return $row;
     }
@@ -263,27 +319,39 @@ final class AttachmentDeliveryService
     }
 
     /**
-     * 签发给定时限地址。OSS 附件不签发（无法由 Nginx 控制访问）。
+     * 签发给定时限地址。
+     *
+     * 默认只对本地 Bucket 签发（无法由 Nginx 控制 OSS 访问）；受限项目的
+     * OSS 附件传 $allowRemote=true 时改签本站 /file/ 取件码，由交付端点
+     * 校验签名后 302 跳转到 OSS 直链，避免下发永久直链。
      *
      * $bucket 用于取该 Bucket 自己的域名；不传时回退全局 attach_domain。
      *
-     * @param array $bucket ao_v3_storage 行，可为空
+     * @param array $bucket      ao_v3_storage 行，可为空
+     * @param bool  $allowRemote 远程 Bucket 是否允许改签取件码
+     * @param bool  $capMaxTtl   是否受后台 attach_max_ttl 约束；后台固定预览传 false
      * @return array{url:string,expired_at:int,expires_in:int} 失败返回 []
      */
-    public static function issueTimed(array $row, int $ttl, array $bucket = []): array
+    public static function issueTimed(array $row, int $ttl, array $bucket = [], bool $allowRemote = false, bool $capMaxTtl = true): array
     {
         $id = (int)($row['id'] ?? 0);
         $secret = V3ProjectModel::api_secret_by_attachment($row);
-        if ($id <= 0 || $secret === '') {
+        if ($id <= 0 || $secret === '' || (!$allowRemote && !self::isLocalBucket($bucket))) {
             return [];
         }
-        $maxTtl = max(1, (int)config('attach.max_ttl'));
-        $ttl = max(1, min($ttl, $maxTtl));
+        if ($capMaxTtl) {
+            $ttl = max(1, min($ttl, self::maxTtl()));
+        } else {
+            $ttl = max(1, $ttl);
+        }
         $end = time() + $ttl;
         $code = self::encodeCode($end, $id, $secret);
-        $domain = self::bucketDomain($bucket);
+        // OSS 直链域名不能处理 /file/；改签后统一走本站分发域名。
+        $domain = $allowRemote && !self::isLocalBucket($bucket)
+            ? self::domain()
+            : self::bucketDomain($bucket);
         return [
-            'url'        => ($domain !== '' ? $domain : '') . '/file/' . $code . self::urlSuffix($row),
+            'url'        => rtrim($domain, '/') . '/file/' . $code . self::urlSuffix($row),
             'expired_at' => $end,
             'expires_in' => $ttl,
         ];

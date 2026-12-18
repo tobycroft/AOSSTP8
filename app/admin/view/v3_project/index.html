@@ -19,6 +19,7 @@
             <th>ID</th>
             <th>项目名称</th>
             <th>限流(次/60秒)</th>
+            <th>永久地址</th>
             <th>Secret（v3 凭证）</th>
             <th>kid</th>
             <th>状态</th>
@@ -31,6 +32,7 @@
             <td>{$item.id}</td>
             <td>{$item.name}</td>
             <td>{if $item.rate_limit > 0}<span style="color:#fa541c;">{$item.rate_limit}</span>{else/}<span style="color:#8c8c8c;">不限</span>{/if}</td>
+            <td><span class="status-badge {if $item.attachment_permanent}active{else/}inactive{/if}">{if $item.attachment_permanent}允许{else/}仅临时{/if}</span></td>
             <td style="white-space:nowrap;">
                 <span style="font-family:monospace;font-size:12px;{if !$item.secret_strong}color:#fa541c;{/if}" title="{$item.secret}">{$item.secret_mask}</span>
                 <button class="btn btn-sm" style="background:#595959;color:#fff;margin-left:4px;padding:2px 8px;font-size:12px;" onclick="copySecret('{$item.secret}')">复制</button>
@@ -38,7 +40,7 @@
             <td style="font-family:monospace;font-size:12px;color:#8c8c8c;">{$item.kid}</td>
             <td><span class="status-badge {if $item.status==1}active{else/}inactive{/if}">{if $item.status==1}启用{else/}禁用{/if}</span></td>
             <td>
-                <button class="btn btn-sm btn-edit" onclick="openEdit({$item.id}, '{$item.name|addslashes}', {$item.rate_limit}, {$item.status})">编辑</button>
+                <button class="btn btn-sm btn-edit" onclick="openEdit({$item.id}, '{$item.name|addslashes}', {$item.rate_limit}, {$item.attachment_permanent}, {$item.status})">编辑</button>
                 <button class="btn btn-sm" style="background:#fa8c16;color:#fff;margin-right:4px;" onclick="doResetSecret({$item.id})">重置Secret</button>
                 <button class="btn btn-sm btn-del" onclick="doDelete({$item.id})">删除</button>
             </td>
@@ -59,6 +61,14 @@
             <label>接口限流（次 / 60 秒）</label>
             <input type="number" id="formRateLimit" min="0" step="1" placeholder="0" maxlength="10">
             <div style="font-size:12px;color:#8c8c8c;margin-top:4px;">每个项目每 60 秒内允许的请求次数（v3 各应用独立计数）；0 或留空表示不限速。超限返回 429 并带 Retry-After。</div>
+        </div>
+        <div class="form-group">
+            <label>永久 attachment 地址</label>
+            <select id="formPermanent">
+                <option value="1">允许（默认）</option>
+                <option value="0">禁止：仅下发 file 临时地址</option>
+            </select>
+            <div style="font-size:12px;color:#8c8c8c;margin-top:4px;">关闭后该项目所有 v3 文件接口只返回 /file/ 取件码，不再下发 /attachment/ 永久地址。临时地址最长有效期在「系统参数 → attach_max_ttl」设置（秒）。</div>
         </div>
         <div class="form-group" id="secretNote" style="display:none;">
             <label>v3 凭证（Secret）</label>
@@ -109,15 +119,17 @@ function openCreate() {
     document.getElementById('editId').value = '';
     document.getElementById('formName').value = '';
     document.getElementById('formRateLimit').value = '0';
+    document.getElementById('formPermanent').value = '1';
     document.getElementById('formStatus').value = '1';
     document.getElementById('secretNote').style.display = '';
     document.getElementById('v3Modal').classList.add('show');
 }
-function openEdit(id, name, rateLimit, status) {
+function openEdit(id, name, rateLimit, permanent, status) {
     document.getElementById('modalTitle').textContent = '编辑项目';
     document.getElementById('editId').value = id;
     document.getElementById('formName').value = name;
     document.getElementById('formRateLimit').value = rateLimit;
+    document.getElementById('formPermanent').value = permanent;
     document.getElementById('formStatus').value = status;
     document.getElementById('secretNote').style.display = 'none';
     document.getElementById('v3Modal').classList.add('show');
@@ -126,6 +138,7 @@ function submitForm() {
     var id = document.getElementById('editId').value;
     var name = document.getElementById('formName').value;
     var rateLimit = document.getElementById('formRateLimit').value;
+    var permanent = document.getElementById('formPermanent').value;
     var status = document.getElementById('formStatus').value;
     if (!name) { alert('项目名称不能为空'); return; }
     var xhr = new XMLHttpRequest();
@@ -147,7 +160,7 @@ function submitForm() {
             }
         }
     };
-    var params = 'name=' + encodeURIComponent(name) + '&rate_limit=' + rateLimit + '&status=' + status;
+    var params = 'name=' + encodeURIComponent(name) + '&rate_limit=' + rateLimit + '&attachment_permanent=' + permanent + '&status=' + status;
     if (id) params += '&id=' + id;
     xhr.send(params);
 }

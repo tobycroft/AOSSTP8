@@ -157,9 +157,8 @@ class delivery extends CommonController
         if (empty($bucket)) {
             $this->abort(404, '存储配置不可用');
         }
-        if (!AttachmentDeliveryService::isLocalBucket($bucket)) {
-            $this->abort(403, '远程附件不支持时限分发');
-        }
+        // 取件码本身已校验到期与签名。远程 Bucket 同样放行：deliver() 会
+        // 在校验通过后 302 到 OSS 直链，供受限项目用 /file/ 取代永久直链。
         return ['row' => $row, 'bucket' => $bucket, 'expires_at' => $parsed['end']];
     }
 

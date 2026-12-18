@@ -95,6 +95,8 @@ class index extends CommonController
     protected mixed $proc;
     /** 本次上传命中的 Bucket 配置（虚拟地址/取件码签发用） */
     protected array $bucket = [];
+    /** 本次上传所属 V3 项目行（地址策略用） */
+    protected array $project = [];
     protected ?string $upload_ip = null;
     /** 当前一次上传命中的 Bucket id，用于当日分片计数（ao_v3_upload_shard） */
     protected int $storageId = 0;
@@ -120,6 +122,7 @@ class index extends CommonController
         if (empty($project)) {
             Ret::Fail(401, null, '临时token无效或已过期');
         }
+        $this->project = $project;
 
         // 按 key 中的 bucket_id 定位 Bucket。验签所需的 salt 就在这行记录里，
         // 因此把 Bucket 加载前移到验签之前；api_find_id 自带缓存，查询次数不变。
@@ -408,7 +411,7 @@ class index extends CommonController
         // 对外地址统一为虚拟分发地址（local 走 /attachment 与 /file，OSS 保留直链），
         // 真实落盘路径只写入数据库、只在 AOSS 后台可见。
         // up 返回相对虚拟地址、upfull 返回带域名的绝对虚拟地址，保持原有口径。
-        $publicInfo = AttachmentDeliveryService::publicRow($file_info, $this->bucket);
+        $publicInfo = AttachmentDeliveryService::publicRow($file_info, $this->bucket, 0, $this->project);
         $sav = $full ? (string)$publicInfo['url'] : (string)$publicInfo['path'];
 
         $ossUploaded = false;
@@ -583,7 +586,7 @@ class index extends CommonController
             'ext' => $ext,
             'name' => $md5 . ($ext !== '' ? '.' . $ext : ''),
         ];
-        $publicInfo = AttachmentDeliveryService::publicRow($row, $bucket);
+        $publicInfo = AttachmentDeliveryService::publicRow($row, $bucket, 0, $this->project);
         $publicUrl = (string)$publicInfo['url'];
         $sav = $full ? $publicUrl : (string)$publicInfo['path'];
         switch ($type) {
